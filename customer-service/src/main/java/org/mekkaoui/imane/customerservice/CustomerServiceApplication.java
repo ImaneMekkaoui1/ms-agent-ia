@@ -3,6 +3,8 @@ package org.mekkaoui.imane.customerservice;
 import org.mekkaoui.imane.customerservice.entities.Customer;
 import org.mekkaoui.imane.customerservice.service.CustomerService;
 import org.springframework.boot.CommandLineRunner;
+import org.mekkaoui.imane.ebanksecurity.ApiSecurity;
+import org.springframework.context.annotation.Import;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.Bean;
@@ -10,6 +12,7 @@ import org.springframework.context.annotation.Bean;
 import java.util.List;
 
 @SpringBootApplication
+@Import({ApiSecurity.class})
 public class CustomerServiceApplication {
 
     public static void main(String[] args) {
@@ -19,11 +22,11 @@ public class CustomerServiceApplication {
     @Bean
     CommandLineRunner commandLineRunner(CustomerService customerService){
         return args ->{
-            List<String> names = List.of("Mohamed","Imane","yassine");
+            List<String> names = List.of("Salma","Yassine","Nora");
             names.forEach(name->{
                 customerService.saveCustomer(Customer.builder()
                         .name(name)
-                        .email(name+"@gmail.com")
+                        .email(name+"@example.test")
                         .build());
             });
         };

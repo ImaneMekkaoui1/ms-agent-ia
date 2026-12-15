@@ -3,17 +3,26 @@ package org.mekkaoui.imane.ebankservice;
 import org.mekkaoui.imane.ebankservice.entities.BankAccount;
 import org.mekkaoui.imane.ebankservice.services.EbankService;
 import org.springframework.boot.CommandLineRunner;
+import org.mekkaoui.imane.ebanksecurity.ApiSecurity;
+import org.mekkaoui.imane.ebanksecurity.ServiceToken;
+import org.springframework.context.annotation.Import;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.cloud.openfeign.EnableFeignClients;
 import org.springframework.context.annotation.Bean;
 
 @SpringBootApplication
+@Import({ApiSecurity.class, ServiceToken.class})
 @EnableFeignClients
 public class EbankServiceApplication {
 
     public static void main(String[] args) {
         SpringApplication.run(EbankServiceApplication.class, args);
+    }
+
+    @Bean
+    feign.RequestInterceptor serviceAuthorization(ServiceToken token) {
+        return request -> request.header("Authorization", token.authorization());
     }
 
     @Bean
