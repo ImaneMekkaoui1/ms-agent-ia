@@ -1,0 +1,145 @@
+{
+  "realm": "ebank",
+  "enabled": true,
+  "registrationAllowed": false,
+  "bruteForceProtected": true,
+  "roles": {
+    "realm": [
+      {
+        "name": "CLIENT"
+      },
+      {
+        "name": "CONSEILLER"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "ebank-web",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [
+        "http://localhost:4200/*"
+      ],
+      "webOrigins": [
+        "http://localhost:4200"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "+"
+      },
+      "protocolMappers": [
+        {
+          "name": "ebank-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "ebank-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "ebank-bot",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "${BOT_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "protocolMappers": [
+        {
+          "name": "ebank-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "ebank-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "ebank-service",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "${BANK_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "protocolMappers": [
+        {
+          "name": "ebank-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "ebank-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "salma",
+      "firstName": "Salma",
+      "lastName": "Démo",
+      "email": "salma@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "realmRoles": [
+        "CLIENT"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "temporary": false,
+          "value": "${SALMA_PASSWORD}"
+        }
+      ]
+    },
+    {
+      "username": "yassine",
+      "firstName": "Yassine",
+      "lastName": "Démo",
+      "email": "yassine@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "realmRoles": [
+        "CLIENT"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "temporary": false,
+          "value": "${YASSINE_PASSWORD}"
+        }
+      ]
+    },
+    {
+      "username": "nora",
+      "firstName": "Nora",
+      "lastName": "Démo",
+      "email": "nora@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "realmRoles": [
+        "CONSEILLER"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "temporary": false,
+          "value": "${NORA_PASSWORD}"
+        }
+      ]
+    }
+  ]
+}
