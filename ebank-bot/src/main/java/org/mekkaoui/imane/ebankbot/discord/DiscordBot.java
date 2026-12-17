@@ -7,6 +7,7 @@ import org.mekkaoui.imane.ebankbot.agents.EbankAIAgent;
 import org.springframework.ai.chat.prompt.Prompt;
 
 @DiscordController
+@org.springframework.context.annotation.Profile("ai & discord")
 public class DiscordBot {
 
     private final EbankAIAgent ebankAIAgent;
@@ -17,13 +18,6 @@ public class DiscordBot {
 
     @DiscordMapping
     private void perform(MessageReceivedEvent event) {
-
-        System.out.println("========================================");
-        System.out.println("DISCORD EVENT RECEIVED!");
-        System.out.println("Author: " + event.getAuthor().getName());
-        System.out.println("Message: " + event.getMessage().getContentRaw());
-        System.out.println("Channel: " + event.getChannel().getName());
-        System.out.println("========================================");
 
         if (event.getAuthor().isBot()) {
             return;
