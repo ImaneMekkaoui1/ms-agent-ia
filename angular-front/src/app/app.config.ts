@@ -1,4 +1,5 @@
-import { ApplicationConfig, provideZoneChangeDetection } from '@angular/core';
+import {SessionService, authorize} from './services/session.service';
+import { inject, provideAppInitializer, ApplicationConfig, provideZoneChangeDetection } from '@angular/core';
 import { provideRouter } from '@angular/router';
 
 import { routes } from './app.routes';
@@ -9,8 +10,9 @@ import {loadingInterceptorInterceptor} from './interceptors/loading-interceptor.
 export const appConfig: ApplicationConfig = {
   providers: [
     provideZoneChangeDetection({ eventCoalescing: true }),
+    provideAppInitializer(() => inject(SessionService).init()),
     provideRouter(routes),
-    provideHttpClient(withInterceptors([loadingInterceptorInterceptor])),
+    provideHttpClient(withInterceptors([authorize, loadingInterceptorInterceptor])),
     provideMarkdown()
   ]
 };

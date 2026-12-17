@@ -1,29 +1,21 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { AppComponent } from './app.component';
+import { SessionService } from './services/session.service';
 
-describe('AppComponent', () => {
-  beforeEach(async () => {
-    await TestBed.configureTestingModule({
-      imports: [AppComponent],
-    }).compileComponents();
-  });
-
-  it('should create the app', () => {
-    const fixture = TestBed.createComponent(AppComponent);
-    const app = fixture.componentInstance;
-    expect(app).toBeTruthy();
-  });
-
-  it(`should have the 'angular-front' title`, () => {
-    const fixture = TestBed.createComponent(AppComponent);
-    const app = fixture.componentInstance;
-    expect(app.title).toEqual('angular-front');
-  });
-
-  it('should render title', () => {
+describe('Navigation E-Bank', () => {
+  it('réserve les listes générales au conseiller', () => {
+    const session = {advisor: false, username: 'salma'};
+    TestBed.configureTestingModule({imports: [AppComponent], providers: [
+      provideRouter([]), {provide: SessionService, useValue: session}
+    ]});
     const fixture = TestBed.createComponent(AppComponent);
     fixture.detectChanges();
-    const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.querySelector('h1')?.textContent).toContain('Hello, angular-front');
+    const nav = fixture.nativeElement.querySelector('nav');
+    expect(nav.textContent).toContain('Crédits');
+    expect(nav.textContent).not.toContain('Clients');
+    session.advisor = true;
+    fixture.detectChanges();
+    expect(nav.textContent).toContain('Clients');
   });
 });
