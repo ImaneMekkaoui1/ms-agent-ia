@@ -22,7 +22,7 @@ export class AccountsComponent {
       return {accounts: resp, status:RequestStatus.SUCCESS}
     }),
     catchError((err,caught) => {
-      return of({status:RequestStatus.ERROR, message:err.statusText})
+      return of({status:RequestStatus.ERROR, errorMessage:err.statusText})
     })
   );
 

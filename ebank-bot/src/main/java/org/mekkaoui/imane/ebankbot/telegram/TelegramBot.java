@@ -15,6 +15,7 @@ import org.telegram.telegrambots.meta.exceptions.TelegramApiException;
 import org.telegram.telegrambots.updatesreceivers.DefaultBotSession;
 
 @Component
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name = "telegram.enabled", havingValue = "true")
 public class TelegramBot extends TelegramLongPollingBot {
 
     @Value("${telegram.token}")
@@ -23,9 +24,11 @@ public class TelegramBot extends TelegramLongPollingBot {
     @Value("${telegram.username}")
     private String telegramBotUsername;
 
-    private final EbankAIAgent aiAgent;
+    private final java.util.Optional<EbankAIAgent> aiAgent;
+    private final CreditConversation credits;
 
-    public TelegramBot(EbankAIAgent aiAgent) {
+    public TelegramBot(java.util.Optional<EbankAIAgent> aiAgent, CreditConversation credits) {
+        this.credits = credits;
         this.aiAgent = aiAgent;
     }
 
@@ -48,58 +51,36 @@ public class TelegramBot extends TelegramLongPollingBot {
     @Override
     public void onUpdateReceived(Update telegramRequest) {
 
-        // Ignore updates that don't contain a message
-        if (!telegramRequest.hasMessage()) {
-            return;
-        }
-
+        if (!telegramRequest.hasMessage()) return;
         var message = telegramRequest.getMessage();
-
         Long chatId = message.getChatId();
-
-        // Get the text sent by the user
-        String query = message.hasText()
-                ? message.getText()
-                : message.getCaption();
-
-        // Ignore messages without text/caption
+        if (message.getFrom() == null || Boolean.TRUE.equals(message.getFrom().getIsBot())) return;
+        String query = message.hasText() ? message.getText() : message.getCaption();
         if (query == null || query.isBlank()) {
-            sendMessage(
-                    chatId,
-                    "Je peux traiter les messages texte pour le moment."
-            );
+            sendMessage(chatId, "Je peux traiter du texte ou une légende.");
             return;
         }
-
-        System.out.println("========================================");
-        System.out.println("TELEGRAM MESSAGE RECEIVED");
-        System.out.println("Chat ID: " + chatId);
-        System.out.println("Message: " + query);
-        System.out.println("========================================");
-
+        boolean privateChat = message.isUserMessage() && chatId.equals(message.getFrom().getId());
+        if (!privateChat && (query.strip().startsWith("/") || query.contains("/lier"))) {
+            sendMessage(chatId, "Utilisez le chat privé du bot pour vos opérations de crédit.");
+            return;
+        }
         try {
-
-            // Show "typing..." while Gemini is processing
-            sendTypingQuestion(chatId);
-
-            // Keep a separate conversation memory for each Telegram chat
-            String conversationId = "telegram-" + chatId;
-
-            // Send the user's question to the AI agent
-            String response = aiAgent.chat(new Prompt(query), conversationId);
-
-            // Send Gemini's response back to Telegram
-            sendMessage(chatId, response);
-
+            if (privateChat && !message.hasText() && query.strip().equalsIgnoreCase("CONFIRMER")) {
+                sendMessage(chatId, "La confirmation doit être un message texte.");
+                return;
+            }
+            String reply = privateChat ? credits.handle(message.getFrom().getId(), query) : null;
+            if (reply == null) {
+                sendTypingQuestion(chatId);
+                reply = aiAgent.map(agent -> agent.chat(new Prompt(query), "telegram-" + chatId))
+                        .orElse("Utilisez /lier CODE, /credit, /demandes ou /annuler.");
+            }
+            for (int i = 0; i < reply.length(); i += 4000) {
+                sendMessage(chatId, reply.substring(i, Math.min(reply.length(), i + 4000)));
+            }
         } catch (Exception e) {
-
-            System.err.println("Error while processing Telegram message:");
-            e.printStackTrace();
-
-            sendMessage(
-                    chatId,
-                    "Désolé, une erreur s'est produite lors du traitement de votre demande."
-            );
+            sendMessage(chatId, "Service indisponible. Vérifiez /demandes avant de recommencer.");
         }
     }
 
@@ -113,8 +94,7 @@ public class TelegramBot extends TelegramLongPollingBot {
             action.setAction(ActionType.TYPING);
             execute(action);
         } catch (TelegramApiException e) {
-            System.err.println("Could not send typing status: "
-                    + e.getMessage());
+            System.err.println("Envoi du statut Telegram impossible.");
         }
     }
 
@@ -133,8 +113,7 @@ public class TelegramBot extends TelegramLongPollingBot {
             execute(message);
 
         } catch (TelegramApiException e) {
-            System.err.println("Could not send Telegram message: "
-                    + e.getMessage());
+            System.err.println("Envoi du message Telegram impossible.");
         }
     }
 

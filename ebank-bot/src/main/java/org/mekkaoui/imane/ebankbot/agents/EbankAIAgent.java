@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 
 @Service
+@org.springframework.context.annotation.Profile("ai")
 public class EbankAIAgent {
 
     private final ChatClient chatClient;
@@ -27,7 +28,7 @@ public class EbankAIAgent {
                 .defaultAdvisors(
                         MessageChatMemoryAdvisor.builder(chatMemory).build()
                 )
-                .defaultTools(tools)
+                .defaultToolCallbacks(tools)
                 .build();
     }
 

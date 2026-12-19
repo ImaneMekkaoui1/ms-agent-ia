@@ -1,0 +1,116 @@
+<div class="heading">
+  <div>
+    <div class="eyebrow">Espace {{ session.advisor ? 'conseiller' : 'client' }}</div>
+    <h1>{{ session.advisor ? 'Suivi des crédits' : 'Mes crédits' }}</h1>
+  </div>
+  <button class="btn btn-light" (click)="refresh()" [disabled]="loading || busy">
+    <i class="bi bi-arrow-clockwise"></i> Actualiser
+  </button>
+</div>
+@if (error) { <div role="alert" class="alert alert-danger">{{ error }}</div> }
+@if (session.advisor) {
+  <form class="filters" (ngSubmit)="refresh()">
+    <label>Déposées du <input type="date" class="form-control" name="from" [(ngModel)]="from"></label>
+    <label>Au <input type="date" class="form-control" name="to" [(ngModel)]="to"></label>
+    <button class="btn btn-primary" [disabled]="busy || loading || !!(from && to && from > to)">Filtrer</button>
+    <button class="btn btn-light" type="button" (click)="from=''; to=''; refresh()" [disabled]="loading || busy">Tout afficher</button>
+    @if (from && to && from > to) { <span role="alert">Période invalide</span> }
+  </form>
+  @if (dashboard; as stats) {
+    <div class="metrics">
+      <article><i class="bi bi-hourglass-split PENDING"></i>En attente<strong>{{ stats.pending }}</strong></article>
+      <article><i class="bi bi-check-circle ACCEPTED"></i>Acceptées<strong>{{ stats.accepted }}</strong></article>
+      <article><i class="bi bi-x-circle REJECTED"></i>Refusées<strong>{{ stats.rejected }}</strong></article>
+      <article><i class="bi bi-clock"></i>Délai moyen<strong>{{ duration(stats.averageSeconds) }}</strong></article>
+    </div>
+  }
+}
+<div [class.workspace]="session.client && !session.advisor">
+  @if (session.client && !session.advisor) {
+    <aside>
+      <section>
+        <h2><i class="bi bi-plus-circle"></i> Nouvelle demande</h2>
+        <form #form="ngForm" (ngSubmit)="form.valid && deposit()">
+          <label>Montant en MAD
+            <input class="form-control" name="amount" type="number" step="0.01" min="0.01" max="999999999999.99" required
+              [(ngModel)]="amount" (ngModelChange)="confirmed=false" placeholder="Ex. 25 000" pattern="[0-9]+([.][0-9]{1,2})?">
+          </label>
+          <label>Durée en mois
+            <input class="form-control" name="months" type="number" required min="1" max="360" step="1" pattern="[0-9]+"
+              [(ngModel)]="months" (ngModelChange)="confirmed=false" placeholder="De 1 à 360">
+          </label>
+          <label class="confirm"><input class="form-check-input" name="confirmed" type="checkbox" required [(ngModel)]="confirmed">
+            Je confirme le montant et la durée.</label>
+          <button class="btn btn-primary w-100" [disabled]="!form.valid || busy || loading">Déposer ma demande</button>
+        </form>
+        @if (receipt) { <p class="success" role="status">Demande enregistrée<br><strong>{{ receipt }}</strong></p> }
+      </section>
+      <section>
+        <h2><i class="bi bi-telegram"></i> Telegram</h2>
+        <p>Dans le chat privé du bot, envoyez <b>/lier</b> suivi du code à usage unique. Il expire après 5 minutes.</p>
+        @if (code) {
+          <div class="link-code"><code>/lier {{ code.code }}</code><br>Valable jusqu’à {{ code.expiresAt | date:'HH:mm:ss' }}</div>
+        }
+        @if (linkMessage) { <p role="status">{{ linkMessage }}</p> }
+        <button class="btn btn-light w-100" (click)="link()" [disabled]="busy">Générer un code</button>
+        @if (!confirmUnlink) {
+          <button class="btn btn-link w-100" (click)="confirmUnlink=true">Dissocier Telegram</button>
+        } @else {
+          <button class="btn btn-outline-danger mt-2" (click)="link(true)" [disabled]="busy">Confirmer la révocation</button>
+          <button class="btn btn-light mt-2" (click)="confirmUnlink=false">Annuler</button>
+        }
+      </section>
+    </aside>
+  }
+  <div class="feed">
+    <section>
+      <h2>{{ session.advisor ? 'Demandes reçues' : 'Mes demandes' }} <span class="count">{{ credits.length }}</span></h2>
+      @if (loading) { <p role="status">Chargement…</p> }
+      @for (credit of credits; track credit.reference) {
+        <div class="request">
+          <div>
+            @if (session.advisor) { <b class="client">{{ credit.clientName }}</b> }
+            <strong>{{ credit.amount | number:'1.2-2' }} MAD</strong> · {{ credit.months }} mois
+            <p class="reference">{{ credit.reference }}</p>
+            <span class="meta"><i [class]="credit.channel === 'TELEGRAM' ? 'bi bi-telegram' : 'bi bi-window'"></i>
+              {{ credit.channel === 'TELEGRAM' ? 'Telegram' : 'Angular' }} · {{ credit.submittedAt | date:'dd/MM/yyyy HH:mm':'UTC' }} UTC
+            </span>
+          </div>
+          <div class="state">
+            <span class="pill" [ngClass]="credit.status">{{ labels[credit.status] }}</span>
+            @if (session.advisor && credit.status === 'PENDING') {
+              <button class="btn btn-light btn-sm" (click)="selected=credit.reference; reason=''" [disabled]="busy">Traiter</button>
+            }
+          </div>
+          @if (credit.decidedAt) {
+            <p class="decision">Décision du {{ credit.decidedAt | date:'dd/MM/yyyy HH:mm':'UTC' }} UTC · {{ credit.reason }}</p>
+          }
+          @if (selected === credit.reference) {
+            <div class="decision">
+              <label>Motif obligatoire<textarea class="form-control" [(ngModel)]="reason" maxlength="500" rows="2"></textarea></label>
+              <button class="btn btn-primary" (click)="decide('ACCEPTED')" [disabled]="!reason.trim() || busy || loading">Accepter</button>
+              <button class="btn btn-outline-danger" (click)="decide('REJECTED')" [disabled]="!reason.trim() || busy || loading">Refuser</button>
+              <button class="btn btn-light" (click)="selected=undefined" [disabled]="busy">Annuler</button>
+            </div>
+          }
+        </div>
+      } @empty {
+        @if (!loading && !error) { <p class="empty">Aucune demande à afficher.</p> }
+      }
+    </section>
+    @if (session.client && !session.advisor) {
+      <section>
+        <h2><i class="bi bi-bell"></i> Notifications</h2>
+        @if (unavailable) { <p role="alert">Notifications indisponibles. Actualisez dans un instant.</p> }
+        @for (notice of notices; track notice.eventId) {
+          <div class="notice">
+            <b>{{ labels[notice.status] }}</b> · {{ notice.reason }}
+            <p class="reference">{{ notice.reference }} · {{ notice.occurredAt | date:'dd/MM/yyyy HH:mm' }}</p>
+          </div>
+        } @empty {
+          @if (!unavailable) { <p class="empty">Les décisions de votre conseiller apparaîtront ici.</p> }
+        }
+      </section>
+    }
+  </div>
+</div>

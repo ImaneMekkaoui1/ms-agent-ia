@@ -1,0 +1,17 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+    <modelVersion>4.0.0</modelVersion>
+    <groupId>org.mekkaoui.imane</groupId>
+    <artifactId>ebank-services</artifactId>
+    <packaging>pom</packaging>
+    <version>0.0.1-SNAPSHOT</version>
+    <modules>
+        <module>ebank-security</module>
+        <module>discovery-service</module>
+        <module>gateway-service</module>
+        <module>customer-service</module>
+        <module>ebank-service</module>
+        <module>credit-service</module>
+        <module>notification-service</module>
+        <module>ebank-bot</module>
+    </modules>
+</project>

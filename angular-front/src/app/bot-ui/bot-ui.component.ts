@@ -1,7 +1,7 @@
 import {Component, inject} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {HttpClient, HttpDownloadProgressEvent, HttpEventType} from '@angular/common/http';
-import {map, Observable} from 'rxjs';
+import {catchError, map, Observable, of} from 'rxjs';
 import {AsyncPipe} from '@angular/common';
 import { MarkdownComponent } from 'ngx-markdown';
 import {LoadingService} from '../services/loading.service';
@@ -59,7 +59,8 @@ export class BotUiComponent {
             default:
               return { type: 'other', content: '' };
           }
-        })
+        }),
+        catchError(() => of({type: 'Response', content: 'Assistant indisponible. Vérifiez que le profil ai est actif.'}))
       );
   }
 

@@ -1,3 +1,55 @@
-/* You can add global styles to this file, and also import other style files */
-@import "bootstrap/dist/css/bootstrap.min.css";
-@import "bootstrap-icons/font/bootstrap-icons.min.css";
+@import 'bootstrap/dist/css/bootstrap.min.css';
+@import 'bootstrap-icons/font/bootstrap-icons.min.css';
+
+:root {
+  --ink: #152e40;
+  --accent: #076b60;
+  --muted: #596c7c;
+  --border: #dfe7ec;
+}
+body {
+  background: #f4f7f9;
+  color: var(--ink);
+  font-family: system-ui, sans-serif;
+}
+.shell {
+  width: min(1150px, 92%);
+  margin: auto;
+}
+.btn {
+  border-radius: 9px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  padding: 0.65rem 1rem;
+}
+.btn-primary,
+.form-check-input:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.btn-primary:hover,
+.btn-primary:active {
+  background: #044f49;
+  border-color: #044f49;
+}
+.btn-primary:disabled {
+  background: #46736e;
+  border-color: #46736e;
+}
+.btn-light {
+  border-color: var(--border);
+  background: white;
+  color: var(--ink);
+}
+.btn-link {
+  color: var(--accent);
+}
+.form-control:focus,
+.form-check-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px #076b6020;
+}
+.table {
+  display: block;
+  overflow-x: auto;
+}
