@@ -13,6 +13,8 @@
 ![Google Gemini](https://img.shields.io/badge/Google%20Gemini-Generative%20AI-4285F4?style=flat-square&logo=google&logoColor=white)
 ![Angular](https://img.shields.io/badge/Angular-19-DD0031?style=flat-square&logo=angular&logoColor=white)
 ![OpenAPI](https://img.shields.io/badge/OpenAPI-3.1.0-85EA2D?style=flat-square&logo=openapiinitiative&logoColor=black)
+![Keycloak](https://img.shields.io/badge/Keycloak-26.8.1-4D4D4D?style=flat-square&logo=keycloak&logoColor=white)
+![Apache Kafka](https://img.shields.io/badge/Apache%20Kafka-3.8.0-231F20?style=flat-square&logo=apachekafka&logoColor=white)
 
 <br/>
 
@@ -32,14 +34,21 @@ Etudiante en Master Systemes Distribues & Intelligence Artificielle
    - [Gateway Service (Spring Cloud Gateway WebFlux)](#2-gateway-service--port-9999)
    - [Customer Service](#3-customer-service--port-8056)
    - [EBank Service et MCP Server](#4-ebank-service--port-8057)
-   - [EBank Bot et Agent IA Multi-Canal](#5-ebank-bot--port-8086)
+   - [EBank Bot et Agent IA Multi-Canal](#5-ebank-bot--port-8058)
    - [Frontend Client Angular 19](#6-frontend-client-angular-19--port-4200)
+   - [Credit-Service](#7-credit-service--port-8059)
+   - [Notification-Service](#8-notification-service--port-8060)
 4. [Protocole MCP et Fonctionnement de l'Agent IA](#protocole-mcp-et-fonctionnement-de-lagent-ia)
+   - [Crédit par Telegram et suivi des demandes](#crédit-par-telegram-et-suivi-des-demandes)
 5. [Galerie des Tests et Captures d'Ecran](#galerie-des-tests-et-captures-decran)
+   - [Captures du parcours de crédit](#9-connexion-et-rôles-keycloak)
+   - [Résultats des nouveaux tests](#résultats-des-tests-du-parcours-de-crédit)
 6. [Specifications de l'API REST](#specifications-de-lapi-rest)
 7. [Pre-requis Techniques](#pre-requis-techniques)
 8. [Guide d'Installation et Ordonnancement du Deploiement](#guide-dinstallation-et-ordonnancement-du-deploiement)
 9. [Configuration des Environnements](#configuration-des-environnements)
+   - [Comptes de démonstration](#keycloak-et-comptes-de-démonstration)
+   - [Kafka et reprise des notifications](#kafka-et-reprise-des-notifications)
 10. [Structure du Projet](#structure-du-projet)
 11. [Matrice des Technologies et Dependances](#matrice-des-technologies-et-dependances)
 
@@ -54,11 +63,45 @@ Au-dela des operations bancaires traditionnelles (gestion des clients et des com
 - Un bot de messagerie mobile **Telegram**.
 - Un bot communautaire **Discord**.
 
+La **deuxième partie** ajoute les demandes de crédit aux services existants. Un client peut déposer une demande depuis Angular ou Telegram, puis retrouver la même référence sur les deux canaux. Le conseiller traite les dossiers dans Angular. Le client reçoit la décision dans ses notifications et peut consulter le statut dans Telegram avec `/demandes`.
+
 ---
 
 ## Architecture Globale du Systeme
 
-L'application repose sur un ensemble de microservices faiblement couples qui s'enregistrent aupres d'un annuaire Eureka et communiquent a travers une passerelle unifiee :
+Les services s’enregistrent dans Eureka. Angular passe par la Gateway. Le bot appelle les serveurs MCP avec un jeton de service délivré par Keycloak.
+
+```mermaid
+flowchart TB
+    Web["Angular 19 · 4200"] -->|Connexion OIDC et PKCE| KC["Keycloak · 8080"]
+    Web -->|REST et jeton OAuth 2.0| GW["Spring Cloud Gateway · 9999"]
+    GW -.->|Découverte| Eureka["Eureka · 8761"]
+    GW -->|Dépôt et décision| Credit
+    GW -->|Notifications| Notifications
+    GW -->|Clients| Customer
+    GW -->|Comptes| Bank
+    GW -->|Chat| Bot
+    TG["Telegram privé"] -->|Long polling| Bot["EBank Bot · 8058"]
+    Discord["Discord"] --> Bot
+    Bot -->|Client Credentials| KC
+    Bot -->|Dialogue et confirmation| MCP["Client MCP de crédit"]
+    MCP -->|linkTelegram, submitCredit, listCredits| Credit["Credit-Service · 8059"]
+    Bot --> AI["Spring AI · Gemini"]
+    AI -->|MCP| Customer["Customer-Service · 8056"]
+    AI -->|MCP| Bank["EBank-Service · 8057"]
+    Bank -->|OpenFeign et OAuth 2.0| Customer
+    Customer --> CustomersDB[("H2 · Clients")]
+    Bank --> AccountsDB[("H2 · Comptes")]
+    Credit -->|Transaction| CreditDB[("H2 · Crédits, liens et outbox")]
+    CreditDB -->|Après commit| Publisher["Publication par Credit-Service"]
+    Publisher -->|CREDIT_REQUEST_CREATED| Kafka["Apache Kafka · 9092"]
+    Publisher -->|CREDIT_REQUEST_DECIDED| Kafka
+    Kafka -->|Consommation des décisions| Notifications["Notification-Service · 8060"]
+    Notifications --> Inbox[("H2 · Notifications")]
+```
+
+<details>
+<summary>Architecture initiale des services clients, comptes et assistant IA</summary>
 
 ```
 +---------------------------------------------------------------------------------------+
@@ -76,7 +119,7 @@ L'application repose sur un ensemble de microservices faiblement couples qui s'e
 +-----------------+-----------------+   |                                               |
                   |                     |                   EBANK BOT                   |
                   | Routage dynamique   |              Agent IA Multi-Canal             |
-                  v                     |                   Port 8086                   |
+                  v                     |                   Port 8058                   |
 +-----------------------------------+   |  - Spring AI + Google Gemini                  |
 |         DISCOVERY SERVICE         |<--+  - ChatClient avec Memoire Conversationnelle  |
 |         Port 8761 (Eureka)        |   |  - MCP Client (Consommateur d'outils)         |
@@ -96,6 +139,8 @@ L'application repose sur un ensemble de microservices faiblement couples qui s'e
           +--- OpenFeign -----+       +---> Base H2 Comptes
                + Circuit Breaker
 ```
+
+</details>
 
 ---
 
@@ -118,7 +163,7 @@ Point d'entree unifie du systeme base sur une architecture non-bloquante reactiv
 
 - **Composant** : Spring Cloud Gateway Server (WebFlux)
 - **Routage Dynamique** : Utilisation de `DiscoveryClientRouteDefinitionLocator` couple a Eureka pour publier automatiquement des routes d'acces du type `http://localhost:9999/{NOM-DU-SERVICE}/**`.
-- **Politique CORS** : Configuration globale autorisant toutes les origines, methodes et en-tetes pour alimenter l'application Angular sans blocage Cross-Origin.
+- **Politique CORS** — La Gateway autorise l’origine Angular `http://localhost:4200`. Les routes `/api/credits`, `/api/telegram` et `/api/advisor` desservent Credit-Service. La route `/api/notifications` dessert Notification-Service.
 
 ---
 
@@ -142,7 +187,7 @@ Microservice coeur metier charge des comptes bancaires, de la communication inte
 
 - **Composant** : Spring Boot Web MVC + Spring Data JPA + Spring AI MCP Server
 - **Stockage** : Base relationnelle H2 en memoire (`jdbc:h2:mem:accounts-db`)
-- **Console d'administration H2** : `http://localhost:8057/h2-console`
+- **Console d'administration H2** — Désactivée dans la configuration sécurisée.
 - **Documentation OpenAPI / Swagger** : `http://localhost:8057/swagger-ui.html`
 - **Communication Inter-Services** :
   - Client declaratif **Spring Cloud OpenFeign** (`CustomerRestClient`) interrogeant le service `CUSTOMER-SERVICE`.
@@ -164,13 +209,13 @@ public BankAccount save(@McpToolParam(description = "bank account to save(balanc
 
 ---
 
-### 5. EBank Bot — Port 8086
+### 5. EBank Bot — Port 8058
 
 Agent autonome base sur les LLM (Google Gemini) capable d'interpreter des intentions en langage naturel et d'executer des appels d'outils (Tool Calling) a travers le reseau.
 
 - **Moteur IA** : Spring AI 2.0.1 avec le modele Google Generative AI (Gemini).
 - **Gestion de Contexte** : `MessageChatMemoryAdvisor` conservant un fil de memoire par session ou par utilisateur.
-- **Client MCP** : Connexion declaree vers l'URL SSE de `ebank-service` (`http://localhost:8057`). Les outils declares sur le microservice bancaire sont automatiquement injectes dans le `ChatClient` via `ToolCallbackProvider`.
+- **Client MCP** — Avec le profil `ai`, Spring AI utilise Streamable HTTP pour joindre Customer-Service et EBank-Service. Le `ToolCallbackProvider` expose leurs outils au `ChatClient`. Le client MCP de crédit est isolé du modèle.
 - **Canaux d'Interaction** :
   - **REST API Synchrone** : `GET /chat?query=...&conversationId=...`
   - **REST API Asynchrone Reactive** : `GET /chatStream?query=...&conversationId=...` retournant un flux `Flux<String>`.
@@ -186,6 +231,28 @@ Application monopage moderne developpee en Angular 19 (composants autonomes Stan
 - **Composant Clients** (`ClientsComponent`) : Affichage des clients sous forme de tableau reactif via `AsyncPipe` et gestion des etats de chargement / erreur.
 - **Composant Comptes** (`AccountsComponent`) : Consultation des comptes bancaires, type de compte (Courant / Epargne), solde et proprietaire.
 - **Composant Assistant IA** (`BotUiComponent`) : Interface conversationnelle supportant les requetes instantanees et le streaming progressif de texte avec rendu Markdown dynamique via `ngx-markdown`.
+- **Espace client** (`CreditComponent`) — Saisie du montant et de la durée, confirmation, référence de dépôt, suivi des statuts, association Telegram et notifications personnelles.
+- **Espace conseiller** — Les demandes des deux canaux alimentent la liste et les trois compteurs. Le filtre utilise les dates de dépôt inclusives en UTC. Le délai moyen entre dépôt et décision porte uniquement sur les dossiers traités de la période.
+
+---
+
+### 7. Credit-Service — Port 8059
+
+[Credit-Service](credit-service/) applique les mêmes règles aux canaux `ANGULAR` et `TELEGRAM`. Le montant en MAD doit être positif, avec au plus 12 chiffres entiers et deux décimales. La durée va de 1 à 360 mois. Le service attribue une référence unique, enregistre la date de dépôt et place la demande en attente.
+
+| Statut | Opération | Contrôle côté serveur |
+|---|---|---|
+| `PENDING` | Dépôt confirmé | Identité issue du jeton Keycloak ou de l’association Telegram vérifiée |
+| `ACCEPTED` | Accord du conseiller | Date de décision et motif non vide de 500 caractères au maximum |
+| `REJECTED` | Refus du conseiller | Mêmes contrôles que pour un accord |
+
+La mise à jour SQL cible uniquement une demande encore en attente. Une seconde décision renvoie HTTP 409. La base H2 sur disque `.local/credit-service.mv.db` contient les demandes, les associations Telegram et les événements à publier.
+
+---
+
+### 8. Notification-Service — Port 8060
+
+[Notification-Service](notification-service/) consomme les décisions de crédit et conserve leur référence, leur date, leur statut et leur motif dans `.local/notification-service.mv.db`. Il filtre la boîte de réception avec le sujet Keycloak du client connecté. La clé primaire `event_id` empêche la création d’un doublon lors d’un rejeu Kafka.
 
 ---
 
@@ -225,11 +292,24 @@ Le **Model Context Protocol (MCP)** standardise la maniere dont les modeles d'IA
           3. ID : 3, Nom : yassine, Email : yassine@gmail.com"
 ```
 
+### Crédit par Telegram et suivi des demandes
+
+Le client utilise un chat privé. [CreditConversation](ebank-bot/src/main/java/org/mekkaoui/imane/ebankbot/telegram/CreditConversation.java) contrôle la confirmation dans le code du bot. Les [outils MCP de crédit](credit-service/src/main/java/org/mekkaoui/imane/creditservice/TelegramTools.java) fonctionnent sans Gemini.
+
+| Étape | Action du client | Traitement |
+|---|---|---|
+| Association | Se connecter à Angular, cliquer sur **Générer un code** et envoyer `/lier CODE` au bot | `linkTelegram` lie l’expéditeur du chat au sujet Keycloak. Le code expire en cinq minutes, se consomme une seule fois et seule son empreinte est conservée. |
+| Préparation | Envoyer `/credit`, puis le montant et la durée dans deux messages | Le bot récapitule le montant et la durée. Aucune demande n’est enregistrée à ce stade. |
+| Dépôt | Envoyer `CONFIRMER` en texte | `submitCredit` résout le client associé et renvoie la référence. L’identifiant du brouillon protège contre un double dépôt. |
+| **Extension de suivi** | Envoyer `/demandes` | `listCredits` renvoie les demandes personnelles des deux canaux avec leurs statuts. |
+
+Le brouillon expire après dix minutes. `/annuler`, `/demandes` ou le redémarrage du bot ferment le dialogue en cours. Dans Angular, **Dissocier Telegram** révoque l’association ou le code en attente.
+
 ---
 
 ## Galerie des Tests et Captures d'Ecran
 
-Les captures ci-dessous illustrent l'integration reussie et le bon fonctionnement de l'ensemble des modules du systeme avec les donnees reelles de test (clients : Mohamed, Imane Mekkaoui, yassine).
+Les huit premières captures conservent la démonstration initiale sur données fictives. Les captures suivantes présentent le parcours de crédit sécurisé.
 
 ### 1. Annuaire de Services Eureka (Service Discovery)
 
@@ -257,7 +337,7 @@ Affichage dynamique de la liste des clients charges depuis le microservice clien
 
 ### 4. Application Web Angular — Repertoire des Comptes Bancaires
 
-Tableau des comptes bancaires affichant les identifiants UUID, soldes reels (25 101,67 EUR, 49 968,78 EUR, 49 575,17 EUR), types de comptes et clients associes sous la session admin d'**Imane Mekkaoui**.
+Tableau des comptes bancaires affichant les identifiants UUID, soldes fictifs (25 101,67 EUR, 49 968,78 EUR, 49 575,17 EUR), types de comptes et clients associes sous la session admin d'**Imane Mekkaoui**.
 
 ![Angular 19 Accounts Page](screenshots/angular-accounts.jpg)
 
@@ -295,9 +375,86 @@ Formatage synthetique par l'Agent IA de la liste des clients retournee par l'app
 
 ---
 
+### 9. Connexion et rôles Keycloak
+
+| Connexion au domaine `ebank` depuis Angular | Rôles métier dans la console Keycloak |
+|---|---|
+| [![Formulaire de connexion Keycloak](screenshots/keycloak-connexion.png)](screenshots/keycloak-connexion.png) | [![Rôles CLIENT et CONSEILLER du domaine ebank](screenshots/keycloak-roles.png)](screenshots/keycloak-roles.png) |
+
+---
+
+### 10. Espace client — Confirmation et dépôt Angular
+
+| Exemple de saisie avant envoi, 12 750 MAD sur 18 mois | Référence du dépôt de démonstration, 25 000 MAD sur 24 mois |
+|---|---|
+| [![Formulaire de crédit confirmé](screenshots/credit-confirmation-angular.png)](screenshots/credit-confirmation-angular.png) | [![Accusé de dépôt et référence](screenshots/credit-depot.png)](screenshots/credit-depot.png) |
+
+---
+
+### 11. Association de Telegram à E-Bank
+
+| Code temporaire masqué, avec son heure d’expiration | Association existante du compte de Salma |
+|---|---|
+| ![Génération du code à usage unique](screenshots/credit-code-telegram.png) | ![Association existante détectée par Credit-Service](screenshots/credit-association-telegram.png) |
+
+Le bot de crédit utilisé pour la démonstration est `@ImaneEBankBot`. La sixième capture de la galerie présente le bot de la première partie.
+
+<details>
+<summary>Captures du chat privé à ajouter manuellement</summary>
+
+Enregistrer les captures dans `screenshots/` en excluant la commande contenant le code, les conversations voisines, les coordonnées et les identifiants personnels.
+
+| Fichier | Écran à conserver |
+|---|---|
+| `telegram-association.png` | Réponse « Compte associé » après validation du code |
+| `telegram-recapitulatif.png` | Montant, durée et invitation à confirmer |
+| `telegram-confirmation.png` | Message `CONFIRMER`, référence fictive et statut `PENDING` |
+| `telegram-suivi.png` | Résultat de `/demandes` avec la même référence après décision |
+
+</details>
+
+---
+
+### 12. Tableau de bord conseiller — Deux canaux et une seule décision
+
+| Dossiers Angular et Telegram en attente | Filtre par date et motif obligatoire avant décision |
+|---|---|
+| [![Liste des demandes des deux canaux](screenshots/credit-conseiller.png)](screenshots/credit-conseiller.png) | [![Traitement et choix du conseiller](screenshots/credit-traitement.png)](screenshots/credit-traitement.png) |
+
+Après acceptation de la demande Telegram de 18 500 MAD sur 36 mois, le tableau de bord affiche une demande en attente, une acceptée, aucun refus et un délai moyen de 2 min 40 s.
+
+![Indicateurs après la décision du conseiller](screenshots/credit-decision.png)
+
+---
+
+### 13. Suivi et notification après reprise du consommateur Kafka
+
+| Espace client après le redémarrage du consommateur | Affichage mobile |
+|---|---|
+| [![Décision et notification correspondante](screenshots/credit-notification.png)](screenshots/credit-notification.png) | [<img src="screenshots/credit-mobile.png" alt="Suivi des deux demandes sur mobile" width="180">](screenshots/credit-mobile.png) |
+
+### Résultats des tests du parcours de crédit
+
+| Vérification | Résultat observé |
+|---|---|
+| Maven et Angular | Compilations réussies. 13 tests Java réussis (12 dans les services et 1 à la racine) et 8 tests Angular réussis sous Chrome. Angular signale un dépassement du seuil d’avertissement du paquet initial et quatre sélecteurs CSS ignorés. |
+| Deux canaux, même identité | Dépôt Angular de 25 000 MAD sur 24 mois et dépôt Telegram de 18 500 MAD sur 36 mois rattachés au même client. Les deux dossiers apparaissent chez le conseiller. |
+| Dialogue et suivi MCP | [TelegramMcpIT](ebank-bot/src/test/java/org/mekkaoui/imane/ebankbot/telegram/TelegramMcpIT.java) a utilisé des messages simulés avec Keycloak et le serveur MCP réels. Annulation sans dépôt, code non réutilisable, référence renvoyée et suivi après décision vérifiés. |
+| Telegram réel | Le bot a été enregistré auprès de Telegram. Le parcours en chat privé a été validé manuellement et Angular a confirmé l’association existante. |
+| Contrôles d’accès | HTTP 401 sans jeton, 403 pour le tableau de bord et la décision avec un rôle client, 404 pour la demande d’un autre client. |
+| Décision définitive | Motif vide refusé, indicateurs mis à jour et deuxième décision bloquée par HTTP 409. |
+| Arrêt et reprise | La décision a été prise pendant l’arrêt de Notification-Service. Kafka indiquait un message en attente. Après redémarrage, seule la cliente concernée a reçu une notification. |
+| Rejeu Kafka | Après rejeu du même événement, l’offset du groupe a atteint 4 sur 4, avec zéro retard et toujours une seule notification. |
+
+Les captures du dossier de 18 500 MAD proviennent de la démonstration avec messages simulés. Les échanges externes Gemini et Discord n’ont pas été retestés dans cette campagne.
+
+---
+
 ## Specifications de l'API REST
 
 ### Requetes directes ou via la Passerelle Gateway (Port 9999)
+
+Les exemples de la première partie conservent leurs données fictives d’origine. Pour les exécuter avec la configuration actuelle, joindre le jeton d’accès Keycloak dans l’en-tête `Authorization` au format Bearer. Les répertoires clients et comptes requièrent le rôle `CONSEILLER`. Le chat requiert une session authentifiée et le profil `ai`.
 
 #### 1. Repertoire Clients
 
@@ -373,6 +530,20 @@ GET http://localhost:9999/EBANK-BOT/chat?query=Donne-moi%20la%20liste%20des%20co
 Accept: text/plain
 ```
 
+#### 4. Crédits, association Telegram et notifications
+
+| Rôle | Méthode et chemin | Usage |
+|---|---|---|
+| CLIENT | `POST /api/credits` | `{"amount":25000,"months":24,"confirmed":true}` |
+| CLIENT | `GET /api/credits` ou `GET /api/credits/{reference}` | Liste personnelle ou détail, 404 pour une demande étrangère |
+| CLIENT | `POST /api/telegram/code` | Code valable cinq minutes, tout nouveau code remplace le précédent |
+| CLIENT | `DELETE /api/telegram/link` | Révoquer le lien ou un code en attente |
+| CLIENT | `GET /api/notifications` | Décisions personnelles |
+| CONSEILLER | `GET /api/advisor/credits?from=2026-01-01&to=2026-12-31` | Liste et indicateurs, dates de dépôt facultatives et inclusives en UTC |
+| CONSEILLER | `POST /api/advisor/credits/{reference}/decision` | `{"status":"ACCEPTED","reason":"Dossier complet"}` ou `REJECTED` |
+
+Le serveur déduit le canal et l’identité du client. Le corps du dépôt Angular ne contient que `amount`, `months` et `confirmed`.
+
 ---
 
 ## Pre-requis Techniques
@@ -381,9 +552,11 @@ Avant de proceder au demarrage, verifiez que les elements suivants sont installe
 
 - **Java Development Kit (JDK)** : Version 21 ou superieure.
 - **Apache Maven** : Version 3.9+ (ou utilisation des wrappers `mvnw` fournis dans chaque service).
-- **Node.js** : Version 20.x ou superieure avec le gestionnaire de paquets **npm**.
-- **Angular CLI** : Version 19+ (`npm install -g @angular/cli`).
-- **Cle d'API Google Gemini** : Necessaire pour le microservice `ebank-bot` (Google AI Studio).
+- **Node.js** — Node 22.13+ avec npm pour Angular et le script de démonstration.
+- **Angular CLI** — Version 19 installée localement par `npm ci`.
+- **Docker Compose** — Version 2 ou supérieure pour Kafka et Keycloak.
+- **Scripts locaux** — Bash, curl et OpenSSL sur macOS ou Linux.
+- **Clé d’API Google Gemini** — Requise pour l’assistant généraliste avec le profil `ai`. Le parcours de crédit fonctionne indépendamment de ce profil.
 - **Identifiants de messagerie** (optionnels) :
   - Jeton Bot Telegram (delivre par `@BotFather`).
   - Jeton Bot Discord (delivre par le portail Discord Developer).
@@ -392,84 +565,198 @@ Avant de proceder au demarrage, verifiez que les elements suivants sont installe
 
 ## Guide d'Installation et Ordonnancement du Deploiement
 
-Pour garantir l'enregistrement ordonne des microservices et la resolution DNS locale par Eureka, respectez scrupuleusement la sequence de lancement ci-dessous.
+Depuis la racine du dépôt, initialiser les paramètres locaux, démarrer Keycloak et Kafka, puis compiler les modules avec le wrapper Maven. Le fichier [services.xml](services.xml) regroupe les services et leur module de sécurité partagé.
+
+```bash
+test -f .env || ./scripts/init-env.sh
+docker compose up -d
+./mvnw -f services.xml package
+```
+
+Pour le bot réel, compléter les variables Telegram dans `.env` avant de lancer les services. La [configuration des environnements](#configuration-des-environnements) décrit les comptes et les profils disponibles.
+
+**Lancement groupé** — Exécuter la commande suivante, puis passer à l’étape 6 dans un autre terminal. Les journaux restent dans `.local/`. Les services s’enregistrent progressivement dans [Eureka](http://localhost:8761/).
+
+```bash
+./scripts/run.sh
+```
+
+<details>
+<summary>Lancement séparé des services, utile pour arrêter uniquement Notification-Service</summary>
+
+Exécuter les étapes 1 à 5 dans des terminaux distincts depuis la racine, à la place du lancement groupé.
 
 ### Etape 1 : Demarrage de l'annuaire de services (Eureka)
 
 ```bash
-cd discovery-service
-./mvnw clean spring-boot:run
+./scripts/run.sh discovery-service
 ```
 *Le tableau de bord est accessible a l'adresse : http://localhost:8761*
 
 ### Etape 2 : Demarrage du microservice client
 
 ```bash
-cd customer-service
-./mvnw clean spring-boot:run
+./scripts/run.sh customer-service
 ```
 *Port d'ecoute : 8056*
 
 ### Etape 3 : Demarrage du microservice bancaire et serveur MCP
 
 ```bash
-cd ebank-service
-./mvnw clean spring-boot:run
+./scripts/run.sh ebank-service
 ```
 *Port d'ecoute : 8057 | Swagger UI : http://localhost:8057/swagger-ui.html*
 
 ### Etape 4 : Demarrage de la passerelle Gateway
 
 ```bash
-cd gateway-service
-./mvnw clean spring-boot:run
+./scripts/run.sh gateway-service
 ```
 *Port d'ecoute : 9999*
 
-### Etape 5 : Demarrage de l'agent IA EBank Bot
+### Etape 5 — Crédit, notifications et agent IA
+
+Lancer chaque commande dans son propre terminal.
 
 ```bash
-cd ebank-bot
-./mvnw clean spring-boot:run
+./scripts/run.sh credit-service
+./scripts/run.sh notification-service
 ```
-*Port d'ecoute : 8086*
+
+Démarrer ensuite le bot, une fois les serveurs MCP disponibles.
+
+```bash
+./scripts/run.sh ebank-bot
+```
+*Port d'ecoute : 8058*
+
+</details>
 
 ### Etape 6 : Demarrage du frontend Angular
 
 ```bash
 cd angular-front
-npm install
-ng serve --port 4200
+npm ci
+npm start
 ```
 *L'application web est accessible sur : http://localhost:4200*
+
+Utiliser `localhost` pour la redirection OpenID Connect. Ctrl+C arrête les processus lancés dans chaque terminal. `docker compose stop` conserve les volumes Kafka et Keycloak. Pour un redémarrage sans modification du code, relancer Compose, les JAR et Angular.
+
+<details>
+<summary>Reproduire les tests et la démonstration de reprise</summary>
+
+```bash
+./mvnw test
+./mvnw -f services.xml test
+(
+  cd angular-front
+  npm ci
+  npm run build
+  npm test -- --watch=false --browsers=ChromeHeadless
+)
+```
+
+Les tests Spring couvrent les contrôles de rôles, le rattachement, l’expiration et le rejeu du code, la validation, les décisions, le filtre, le rollback de l’outbox et le dialogue. Le test de notifications utilise un courtier Kafka embarqué avec arrêt, reprise et rejeu. Les tests Angular utilisent Chrome.
+
+Pour pouvoir arrêter uniquement le consommateur, remplacer `./scripts/run.sh` par les deux commandes suivantes, dans deux terminaux distincts.
+
+```bash
+./scripts/run.sh discovery-service gateway-service customer-service ebank-service credit-service ebank-bot
+./scripts/run.sh notification-service
+```
+
+1. Avec **salma**, confirmer un dépôt Angular de 25 000 MAD sur 24 mois et noter la référence.
+2. Associer Telegram. Saisir un premier brouillon et l’annuler avant confirmation. Vérifier que le nombre de demandes reste inchangé. Déposer ensuite 18 500 MAD sur 36 mois et confirmer. Comparer les deux références dans Angular et avec `/demandes`.
+3. Avec **yassine** dans un autre navigateur, vérifier l’absence des demandes de Salma. L’accès direct à une de ses références renvoie 404. Les appels client au tableau de bord et à la décision renvoient 403. Une requête anonyme renvoie 401.
+4. Avec **nora**, retrouver les deux canaux. Tester le filtre par date et l’interdiction d’un motif vide.
+5. Arrêter le terminal de Notification-Service avec Ctrl+C. Accepter la demande Telegram avec motif. Contrôler le statut, les compteurs, le délai moyen et l’impossibilité de modifier la décision.
+6. Relancer `./scripts/run.sh notification-service`. Actualiser l’espace de Salma et contrôler sa notification puis `/demandes`. Rejouer la décision avec `./scripts/replay-decision.sh REFERENCE`. Après consommation, vérifier que la notification reste unique.
+
+```bash
+docker compose exec kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group ebank-notifications-v1
+```
+
+### Vérification navigateur facultative
+
+Le script [verify.cjs](scripts/verify.cjs) cible une installation de démonstration initialement vide avec Chrome, Node 22+ et les services locaux lancés. Il écrit des demandes et des captures. Il simule les messages privés dans [TelegramMcpIT](ebank-bot/src/test/java/org/mekkaoui/imane/ebankbot/telegram/TelegramMcpIT.java) et utilise les services locaux avec Keycloak, MCP, les API et Kafka. Il ne contacte pas le réseau Telegram.
+
+```bash
+npm install --prefix .local playwright-core
+node scripts/verify.cjs create
+# Arrêter Notification-Service
+node scripts/verify.cjs decide
+# Relancer Notification-Service
+node scripts/verify.cjs verify
+./scripts/replay-decision.sh REFERENCE_TELEGRAM
+node scripts/verify.cjs verify
+node scripts/verify.cjs unlink
+```
+
+</details>
 
 ---
 
 ## Configuration des Environnements
 
-Le microservice `ebank-bot` necessite le parametrage de la cle Gemini dans `ebank-bot/src/main/resources/application.properties` ou par variables d'environnement systeme :
+Le script [run.sh](scripts/run.sh) lit le fichier local `.env`. [`.env.example`](.env.example) indique les noms des variables. Les valeurs réelles restent hors du dépôt. Les propriétés ci-dessous sont réparties entre les fichiers de configuration par défaut et les profils `ai` et `discord`.
 
 ```properties
 # Port et identification du service
 spring.application.name=ebank-bot
-server.port=8086
+server.port=8058
 
 # Configuration du modele LLM Google Gemini
-spring.ai.google.genai.api-key=${GEMINI_API_KEY:VOTRE_CLE_API_GEMINI}
+spring.ai.google.genai.api-key=${GEMINI_API_KEY}
 
 # Configuration du client MCP vers ebank-service
-spring.ai.mcp.client.sse.connections.ebank-service.url=http://localhost:8057
+spring.ai.mcp.client.streamable-http.connections.ebank.url=http://localhost:8057
+spring.ai.mcp.client.streamable-http.connections.customer.url=http://localhost:8056
+ebank.credit-url=${CREDIT_MCP_URL:http://localhost:8059}
 
 # Parametres Telegram Bot (optionnel)
-telegram.token=${TELEGRAM_BOT_TOKEN:VOTRE_TOKEN_TELEGRAM}
-telegram.username=${TELEGRAM_BOT_USERNAME:EBankAssistantBot}
+telegram.enabled=${TELEGRAM_ENABLED:false}
+telegram.token=${TELEGRAM_TOKEN:}
+telegram.username=${TELEGRAM_USERNAME:}
 
 # Parametres Discord Bot (optionnel)
-discord.token=${DISCORD_BOT_TOKEN:VOTRE_TOKEN_DISCORD}
+discord.token=${DISCORD_TOKEN}
 
 # Enregistrement Eureka
 eureka.client.service-url.defaultZone=http://localhost:8761/eureka/
 ```
+
+### Keycloak et comptes de démonstration
+
+Le fichier [ebank-realm.json](keycloak/ebank-realm.json) est importé automatiquement par Keycloak 26.8.1 au premier démarrage. Compose injecte les variables lors de l’import. Les mots de passe aléatoires sont dans le fichier local `.env` ignoré par Git. Les noms de variables figurent dans [.env.example](.env.example). Conserver ce fichier local et les volumes ensemble. Un domaine déjà présent conserve ses utilisateurs et ses secrets lors d’un redémarrage.
+
+| Identifiant | Rôle | Variable locale |
+|---|---|---|
+| `salma` | CLIENT | `SALMA_PASSWORD` |
+| `yassine` | CLIENT | `YASSINE_PASSWORD` |
+| `nora` | CONSEILLER | `NORA_PASSWORD` |
+| `admin` | Administration Keycloak, domaine master | `KC_ADMIN_PASSWORD` |
+
+- [Keycloak](http://localhost:8080/) émet les jetons du domaine `ebank`. Angular utilise le client public `ebank-web`, le flux Authorization Code avec PKCE S256 et des jetons en mémoire. L’intercepteur envoie le jeton à la Gateway uniquement.
+- Les services Spring Security valident signature, dates, émetteur `KEYCLOAK_ISSUER` et audience `ebank-api`. Ils distinguent le client OAuth par `azp`. L’identité bancaire du parcours crédit est le `sub` vérifié. Le nom d’utilisateur sert à l’affichage. Aucun identifiant de client ni canal n’est accepté dans le formulaire.
+- Les clients confidentiels `ebank-bot` et `ebank-service` utilisent le flux Client Credentials avec `BOT_CLIENT_SECRET` et `BANK_CLIENT_SECRET`. Le premier peut appeler MCP, le second lire un client via Feign. Les jetons techniques ne donnent aucun rôle de conseiller.
+- Cette configuration vise un poste de développement de confiance. Keycloak utilise le mode développement. Kafka est en clair sur la boucle locale avec un seul courtier. Utiliser exclusivement des données de démonstration.
+
+### Paramètres Telegram et profils de l’assistant
+
+| Intégration | Variables à renseigner dans `.env` |
+|---|---|
+| Telegram seul | Mettre `TELEGRAM_ENABLED=true` et conserver `SPRING_PROFILES_ACTIVE=default`. Dans `TELEGRAM_TOKEN`, saisir le jeton du bot obtenu auprès de [BotFather](https://core.telegram.org/bots/tutorial#obtain-your-bot-token). Dans `TELEGRAM_USERNAME`, saisir le nom d’utilisateur du bot sans `@`. |
+| Gemini | Mettre `SPRING_PROFILES_ACTIVE=ai` et renseigner `GEMINI_API_KEY` avec la clé du projet [Google AI Studio](https://aistudio.google.com/apikey). Si besoin, ajouter `GEMINI_MODEL` avec un modèle accessible à ce projet. |
+| Discord avec Gemini | Conserver la clé Gemini, mettre `SPRING_PROFILES_ACTIVE=ai,discord` et renseigner `DISCORD_TOKEN` avec le jeton de la [page Bot de l’application](https://docs.discord.com/developers/quick-start/getting-started). Activer [Message Content Intent](https://docs.discord.com/developers/events/gateway#privileged-intents) et donner au bot accès en lecture et en écriture à un salon de test privé. |
+
+Une seule instance du bot doit écouter les messages Telegram. Après une modification du fichier `.env`, redémarrer le processus `ebank-bot`.
+
+### Kafka et reprise des notifications
+
+Le sujet `ebank.credit.v1` de Kafka 3.8 en mode KRaft utilise une partition locale. `KAFKA_BOOTSTRAP_SERVERS` vaut `localhost:9092` par défaut. La clé du message est la référence. La demande et la ligne d’outbox sont écrites dans la même transaction. La boucle de publication lit les lignes validées, envoie `CREDIT_REQUEST_CREATED` ou `CREDIT_REQUEST_DECIDED` puis supprime la ligne après acquittement. En cas de panne, la ligne est réessayée avec le même `eventId`.
+
+Kafka assure une livraison au moins une fois. Le producteur est idempotent. Notification-Service ignore les créations, enregistre les décisions avec `event_id` comme clé primaire et valide l’offset après traitement. Le groupe stable `ebank-notifications-v1` reprend à l’offset enregistré, ou au début des messages disponibles lors du premier lancement. La rétention Kafka limite la durée de reprise possible.
 
 ### Table de Correspondance des Ports
 
@@ -479,15 +766,19 @@ eureka.client.service-url.defaultZone=http://localhost:8761/eureka/
 | **Gateway Service** | 9999 | Point d'entree HTTP WebFlux / Reverse Proxy |
 | **Customer Service** | 8056 | Service REST JPA Clients |
 | **EBank Service** | 8057 | Service REST JPA Comptes + MCP Server SSE |
-| **EBank Bot** | 8086 | Agent IA (Spring AI, Gemini, Telegram, Discord) |
+| **EBank Bot** | 8058 | Agent IA (Spring AI, Gemini, Telegram, Discord) |
 | **Angular Front** | 4200 | Application Web Monopage (SPA) |
+| **Credit-Service** | 8059 | API de crédit, association Telegram et serveur MCP |
+| **Notification-Service** | 8060 | API des notifications et consommateur Kafka |
+| **Keycloak** | 8080 | OpenID Connect et OAuth 2.0 |
+| **Apache Kafka** | 9092 | Événements de création et de décision |
 
 ---
 
 ## Structure du Projet
 
 ```
-ebank-ms-app-agent-Project/
+ms-agent-ia/
 |
 |-- discovery-service/
 |   |-- src/main/java/org/mekkaoui/imane/discoveryservice/
@@ -520,14 +811,23 @@ ebank-ms-app-agent-Project/
 |   |   |-- agents/            (EbankAIAgent avec ChatClient et MCP Tools)
 |   |   |-- controllers/       (EbankChatBotController synchrone et reactif)
 |   |   |-- discord/           (DiscordBot avec annotations DiscordMapping)
-|   |   `-- telegram/          (TelegramBot sous TelegramLongPollingBot)
+|   |   `-- telegram/          (TelegramBot, CreditConversation, CreditMcpClient)
 |   `-- src/main/resources/application.properties
+|
+|-- credit-service/           (API, outils MCP, base H2 et publication Kafka)
+|-- notification-service/     (Consommateur Kafka et notifications personnelles)
+|-- ebank-security/           (JWT, rôles et jetons de service)
+|-- keycloak/                 (Import du domaine ebank)
+|-- compose.yaml              (Kafka et Keycloak)
+|-- services.xml              (Modules Maven)
+|-- scripts/                  (Initialisation, lancement et démonstration)
 |
 |-- angular-front/
 |   |-- src/app/
 |   |   |-- accounts/          (Consultation et gestion des comptes)
 |   |   |-- clients/           (Consultation et gestion des clients)
 |   |   |-- bot-ui/            (Chatbot conversationnel temps reel)
+|   |   |-- credit/            (Espace client et tableau de bord conseiller)
 |   |   |-- services/          (Services d'etat et intercepteurs HTTP)
 |   |   `-- model/             (Modeles TypeScript)
 |   `-- angular.json
@@ -540,7 +840,9 @@ ebank-ms-app-agent-Project/
     |-- angular-bot.png
     |-- telegram-bot.jpg
     |-- gateway-api-accounts.jpg
-    `-- bot-client-response.png
+    |-- bot-client-response.png
+    |-- keycloak-*.png
+    `-- credit-*.png
 ```
 
 ---
@@ -560,7 +862,10 @@ ebank-ms-app-agent-Project/
 | **Clients Declaratifs** | Spring Cloud OpenFeign | Integre | Appels HTTP inter-services transparents |
 | **Tolerance aux Pannes** | Resilience4j Circuit Breaker | Integre | Isolation des pannes en cascade |
 | **Persistance des Donnees** | Spring Data JPA / Hibernate | Integre | Mapping objet-relationnel |
-| **Base de Donnees Embarquee** | H2 Database Engine | Runtime | Stockage volatil en memoire |
+| **Base de Donnees Embarquee** | H2 Database Engine | Runtime | Clients et comptes en mémoire, crédits et notifications sur disque |
+| **Accès aux données de crédit** | Spring JDBC | Intégré | Écritures transactionnelles et outbox |
+| **Authentification** | Keycloak et Spring Security | 26.8.1 / Spring Boot | OpenID Connect, jetons OAuth 2.0 et rôles |
+| **Événements** | Apache Kafka et Spring Kafka | 3.8.0 / Spring Boot | Publication et consommation idempotente des décisions |
 | **Documentation API** | SpringDoc OpenAPI UI | 3.1.0 | Specification Swagger et tests interactifs |
 | **Client Telegram** | TelegramBots Spring Boot Starter | 6.9.7.1 | Interface conversationnelle Telegram |
 | **Client Discord** | Spring Boot Starter Discord (JDA) | 4.0.1 | Interface conversationnelle Discord |
