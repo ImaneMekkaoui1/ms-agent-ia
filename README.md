@@ -43,6 +43,7 @@ Etudiante en Master Systemes Distribues & Intelligence Artificielle
 5. [Galerie des Tests et Captures d'Ecran](#galerie-des-tests-et-captures-decran)
    - [Captures du parcours de crédit](#9-connexion-et-rôles-keycloak)
    - [Résultats des nouveaux tests](#résultats-des-tests-du-parcours-de-crédit)
+   - [Dépôt Telegram réel, contrôles HTTP et reprise Kafka](#14-du-dépôt-telegram-réel-à-la-notification)
 6. [Specifications de l'API REST](#specifications-de-lapi-rest)
 7. [Pre-requis Techniques](#pre-requis-techniques)
 8. [Guide d'Installation et Ordonnancement du Deploiement](#guide-dinstallation-et-ordonnancement-du-deploiement)
@@ -447,6 +448,39 @@ Après acceptation de la demande Telegram de 18 500 MAD sur 36 mois, le tableau 
 | Rejeu Kafka | Après rejeu du même événement, l’offset du groupe a atteint 4 sur 4, avec zéro retard et toujours une seule notification. |
 
 Les captures du dossier de 18 500 MAD proviennent de la démonstration avec messages simulés. Les échanges externes Gemini et Discord n’ont pas été retestés dans cette campagne.
+
+---
+
+### 14. Du dépôt Telegram réel à la notification
+
+Le 19 décembre 2026, Salma a confirmé **25 000 MAD sur 24 mois** dans le chat privé Telegram à 13 h 42 UTC. Le bot lui a remis la référence **`46093ba6-2c0b-4036-be7e-bbeba74ae274`**. Nora a repris ce même dossier dans Angular et l’a accepté à 18 h 51 UTC, pendant l’arrêt de Notification-Service.
+
+| 1. Confirmation dans Telegram | 2. Dossier en attente chez Nora | 3. Décision et compteurs actualisés |
+|---|---|---|
+| [![Référence réelle et statut PENDING](screenshots/telegram-confirmation.png)](screenshots/telegram-confirmation.png) | [![Motif saisi pour la demande Telegram de Salma](screenshots/telegram-reel-conseiller.png)](screenshots/telegram-reel-conseiller.png) | [![La demande est acceptée et le nombre de dossiers en attente passe de deux à un](screenshots/telegram-reel-decision.png)](screenshots/telegram-reel-decision.png) |
+
+Le [récapitulatif Telegram](screenshots/telegram-recapitulatif.png) et la confirmation proviennent du chat réel présenté en section 11. Le dossier de **18 500 MAD** (`eab0a554…`) des sections 12 et 13 provient de messages Telegram simulés. L’autre dépôt de 25 000 MAD (`ec2a96ef…`) vient d’Angular.
+
+#### Contrôles d’accès et décision définitive
+
+Les trois sessions Keycloak ont utilisé la Gateway locale. Les captures HTTP et Kafka mettent en forme les [relevés horodatés de curl, des outils Kafka et de l’API de notifications](screenshots/telegram-reel-releves.txt). Les en-têtes d’authentification sont exclus.
+
+| 403 Forbidden | 404 Not Found | 409 Conflict |
+|---|---|---|
+| Salma ne peut ni ouvrir le tableau de bord conseiller ni prendre une décision. | Yassine ne peut pas consulter la référence de Salma. | Nora tente de refuser le dossier déjà accepté. Le statut reste `ACCEPTED`. |
+| [![Deux réponses 403 pour le rôle CLIENT](screenshots/telegram-reel-http-403.png)](screenshots/telegram-reel-http-403.png) | [![Réponse 404 pour un autre client](screenshots/telegram-reel-http-404.png)](screenshots/telegram-reel-http-404.png) | [![Réponse 409 lors de la seconde décision](screenshots/telegram-reel-http-409.png)](screenshots/telegram-reel-http-409.png) |
+
+#### Reprise Kafka et rejeu sans doublon
+
+Pendant l’arrêt, le groupe `ebank-notifications-v1` avait **un message en attente** (offset 5 sur 6). Après redémarrage, il a atteint 6 sur 6. Le [rejeu de la décision](scripts/replay-decision.sh) a porté l’offset à 7 sur 7, sans retard. Les messages aux offsets 5 et 6 ont la même clé, le même contenu et le même `eventId` (`135e1d35-1352-4a7f-94e4-9f1ea0cd7662`).
+
+| Arrêt et reprise du consommateur | Identifiant rejoué et nombre de notifications |
+|---|---|
+| [![Le retard Kafka passe de zéro à un puis revient à zéro](screenshots/telegram-reel-kafka-reprise.png)](screenshots/telegram-reel-kafka-reprise.png) | [![Une notification après reprise et toujours une après rejeu](screenshots/telegram-reel-kafka-rejeu.png)](screenshots/telegram-reel-kafka-rejeu.png) |
+
+Après actualisation, Salma voit **une seule notification pour `46093ba6…`**. La seconde ligne concerne le dossier simulé `eab0a554…`. Yassine n’a reçu aucune notification pour la référence de Salma.
+
+[![Espace de Salma après rejeu avec une seule notification pour le dépôt Telegram réel](screenshots/telegram-reel-notification.png)](screenshots/telegram-reel-notification.png)
 
 ---
 
