@@ -399,19 +399,19 @@ Formatage synthetique par l'Agent IA de la liste des clients retournee par l'app
 
 Le bot de crédit utilisé pour la démonstration est `@ImaneEBankBot`. La sixième capture de la galerie présente le bot de la première partie.
 
-<details>
-<summary>Captures du chat privé à ajouter manuellement</summary>
+#### Association et récapitulatif dans le chat privé
 
-Enregistrer les captures dans `screenshots/` en excluant la commande contenant le code, les conversations voisines, les coordonnées et les identifiants personnels.
-
-| Fichier | Écran à conserver |
+| 1. Association du compte | 2. Récapitulatif avant dépôt |
 |---|---|
-| `telegram-association.png` | Réponse « Compte associé » après validation du code |
-| `telegram-recapitulatif.png` | Montant, durée et invitation à confirmer |
-| `telegram-confirmation.png` | Message `CONFIRMER`, référence fictive et statut `PENDING` |
-| `telegram-suivi.png` | Résultat de `/demandes` avec la même référence après décision |
+| [![Confirmation de l’association après la commande /lier, code masqué](screenshots/telegram-association.png)](screenshots/telegram-association.png) | [![Saisie du montant et de la durée avec la commande /credit](screenshots/telegram-recapitulatif.png)](screenshots/telegram-recapitulatif.png) |
+| Le bot confirme l’association à E-Bank après validation du code à usage unique, masqué sur la capture. | Le bot récapitule la demande de **25 000 MAD sur 24 mois** et invite le client à confirmer ou à annuler. |
 
-</details>
+#### Confirmation du dépôt et suivi des demandes
+
+| 3. Confirmation explicite | 4. Suivi avec `/demandes` |
+|---|---|
+| [![Enregistrement du crédit après le message CONFIRMER](screenshots/telegram-confirmation.png)](screenshots/telegram-confirmation.png) | [![Liste des demandes personnelles et de leurs statuts dans Telegram](screenshots/telegram-suivi.png)](screenshots/telegram-suivi.png) |
+| Après le message `CONFIRMER`, le bot renvoie la référence du dossier et son statut initial `PENDING`. | Le client retrouve la même référence en tête de liste, toujours en attente, ainsi qu’un crédit de **18 500 MAD sur 36 mois** accepté. |
 
 ---
 
