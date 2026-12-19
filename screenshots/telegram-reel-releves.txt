@@ -1,0 +1,58 @@
+E-Bank  |  19 décembre 2026  |  Heures UTC
+Référence  46093ba6-2c0b-4036-be7e-bbeba74ae274
+
+1. Appels HTTP par la Gateway (curl, extraits sans en-têtes de requête)
+
+2026-12-19T18:50:52.701Z  salma  CLIENT
+GET http://localhost:9999/api/advisor/credits
+HTTP/1.1 403 Forbidden
+Content-Length: 0
+Date: Sat, 19 Dec 2026 18:50:52 GMT
+
+2026-12-19T18:50:52.719Z  salma  CLIENT
+POST http://localhost:9999/api/advisor/credits/46093ba6-2c0b-4036-be7e-bbeba74ae274/decision
+{"status":"ACCEPTED","reason":"Capacité de remboursement vérifiée"}
+HTTP/1.1 403 Forbidden
+Content-Length: 0
+Date: Sat, 19 Dec 2026 18:50:52 GMT
+
+2026-12-19T18:50:52.751Z  yassine  CLIENT
+GET http://localhost:9999/api/credits/46093ba6-2c0b-4036-be7e-bbeba74ae274
+HTTP/1.1 404 Not Found
+Content-Type: application/json
+Date: Sat, 19 Dec 2026 18:50:52 GMT
+
+2026-12-19T18:51:04.723Z  nora  CONSEILLER
+POST http://localhost:9999/api/advisor/credits/46093ba6-2c0b-4036-be7e-bbeba74ae274/decision
+{"status":"REJECTED","reason":"Contrôle de la décision définitive"}
+HTTP/1.1 409 Conflict
+Content-Type: application/json
+Date: Sat, 19 Dec 2026 18:51:04 GMT
+
+2. Relevés de kafka-consumer-groups.sh --describe (six premières colonnes)
+
+UTC                       GROUP                   TOPIC            PARTITION  CURRENT-OFFSET  LOG-END-OFFSET  LAG
+2026-12-19T18:50:54.099Z  ebank-notifications-v1  ebank.credit.v1  0  5  5  0
+2026-12-19T18:51:04.466Z  ebank-notifications-v1  ebank.credit.v1  0  5  5  0
+2026-12-19T18:51:06.009Z  ebank-notifications-v1  ebank.credit.v1  0  5  6  1
+2026-12-19T18:51:18.531Z  ebank-notifications-v1  ebank.credit.v1  0  6  6  0
+2026-12-19T18:52:38.576Z  ebank-notifications-v1  ebank.credit.v1  0  6  6  0
+2026-12-19T18:52:47.237Z  ebank-notifications-v1  ebank.credit.v1  0  7  7  0
+
+3. Messages de kafka-console-consumer.sh pour la référence (partition 0, champs sélectionnés)
+
+offset  clé                                   type                    eventId                               status    occurredAt
+4       46093ba6-2c0b-4036-be7e-bbeba74ae274  CREDIT_REQUEST_CREATED  6848c027-1085-4b5d-9c71-26cf5b6cca72  PENDING   2026-12-19T13:42:15.092366Z
+5       46093ba6-2c0b-4036-be7e-bbeba74ae274  CREDIT_REQUEST_DECIDED  135e1d35-1352-4a7f-94e4-9f1ea0cd7662  ACCEPTED  2026-12-19T18:51:04.541146Z
+6       46093ba6-2c0b-4036-be7e-bbeba74ae274  CREDIT_REQUEST_DECIDED  135e1d35-1352-4a7f-94e4-9f1ea0cd7662  ACCEPTED  2026-12-19T18:51:04.541146Z
+
+2026-12-19T18:52:45.873Z  ./scripts/replay-decision.sh 46093ba6-2c0b-4036-be7e-bbeba74ae274
+Décision rejouée avec la même clé et le même identifiant.
+
+4. GET /api/notifications de Salma (comptage et filtrage sur la référence)
+
+UTC                       Total  Pour cette référence  eventId
+2026-12-19T18:50:52.773Z  1      0                     —
+2026-12-19T18:51:19.726Z  2      1                     135e1d35-1352-4a7f-94e4-9f1ea0cd7662
+2026-12-19T18:52:38.603Z  2      1                     135e1d35-1352-4a7f-94e4-9f1ea0cd7662
+2026-12-19T18:52:52.125Z  2      1                     135e1d35-1352-4a7f-94e4-9f1ea0cd7662
