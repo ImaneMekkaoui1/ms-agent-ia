@@ -1,3 +1,4 @@
+import { gateway } from '../services/session.service';
 
 import { Component, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
@@ -19,7 +20,7 @@ export class ClientsComponent {
   public loadService = inject(LoadingService);
 
   clients$: Observable<ClientListState> = this.http
-    .get<Client[]>('http://localhost:9999/customers')
+    .get<Client[]>(gateway + '/customers')
     .pipe(
       map(resp => ({
         clients: resp,

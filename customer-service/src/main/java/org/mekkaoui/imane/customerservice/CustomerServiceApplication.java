@@ -2,6 +2,7 @@ package org.mekkaoui.imane.customerservice;
 
 import org.mekkaoui.imane.customerservice.entities.Customer;
 import org.mekkaoui.imane.customerservice.service.CustomerService;
+import org.mekkaoui.imane.customerservice.reposistory.CustomerRepository;
 import org.springframework.boot.CommandLineRunner;
 import io.swagger.v3.oas.annotations.OpenAPIDefinition;
 import io.swagger.v3.oas.annotations.enums.SecuritySchemeType;
@@ -26,8 +27,9 @@ public class CustomerServiceApplication {
     }
 
     @Bean
-    CommandLineRunner commandLineRunner(CustomerService customerService){
+    CommandLineRunner commandLineRunner(CustomerService customerService, CustomerRepository customers){
         return args ->{
+            if (customers.count() != 0) return;
             List<String> names = List.of("Salma","Yassine","Nora");
             names.forEach(name->{
                 customerService.saveCustomer(Customer.builder()

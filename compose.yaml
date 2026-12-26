@@ -1,48 +1,207 @@
 name: ebank
+
+x-spring: &spring
+  profiles: [stack]
+  restart: unless-stopped
+  healthcheck:
+    test: ["CMD-SHELL", "curl -fsS http://localhost:$$SERVER_PORT/actuator/health >/dev/null"]
+    interval: 10s
+    timeout: 5s
+    retries: 15
+    start_period: 90s
+
+x-jvm: &jvm
+  JAVA_TOOL_OPTIONS: -Xms64m -Xmx384m -XX:ActiveProcessorCount=2
+
+x-client: &client
+  <<: *jvm
+  # La clé de la map Eureka est sensible à la casse.
+  SPRING_APPLICATION_JSON: '{"eureka":{"client":{"serviceUrl":{"defaultZone":"http://discovery-service:8761/eureka/"}}}}'
+  EUREKA_INSTANCE_PREFERIPADDRESS: "true"
+  EUREKA_CLIENT_REGISTRYFETCHINTERVALSECONDS: "5"
+
+x-api: &api
+  <<: *client
+  KEYCLOAK_ISSUER: ${KEYCLOAK_ISSUER:-http://localhost:8080/realms/ebank}
+  KEYCLOAK_INTERNAL_ISSUER: http://keycloak:8080/realms/ebank
+
+x-dependencies: &dependencies
+  discovery-service: {condition: service_healthy}
+  keycloak: {condition: service_healthy}
+
 services:
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.1
+    restart: unless-stopped
     command: ["start-dev", "--import-realm"]
-    ports:
-      - "127.0.0.1:8080:8080"
+    ports: ["127.0.0.1:8080:8080"]
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_ADMIN_PASSWORD:?Lancer scripts/init-env.sh}
+      KC_HOSTNAME: http://localhost:8080
+      KC_HEALTH_ENABLED: "true"
+      JAVA_OPTS_KC_HEAP: -Xms128m -Xmx512m
+      WEB_ORIGIN: http://localhost:4200
       SALMA_PASSWORD: ${SALMA_PASSWORD:?}
       YASSINE_PASSWORD: ${YASSINE_PASSWORD:?}
       NORA_PASSWORD: ${NORA_PASSWORD:?}
       BOT_CLIENT_SECRET: ${BOT_CLIENT_SECRET:?}
       BANK_CLIENT_SECRET: ${BANK_CLIENT_SECRET:?}
+    healthcheck:
+      test: ["CMD-SHELL", "bash -ec 'exec 3<>/dev/tcp/localhost/8080; printf \"GET /realms/ebank HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n\" >&3; grep -q \"200 OK\" <&3'"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 90s
     volumes:
       - ./keycloak/ebank-realm.json:/opt/keycloak/data/import/ebank-realm.json:ro
       - identity:/opt/keycloak/data
+
   kafka-storage:
     image: apache/kafka:3.8.0
     user: "0:0"
     entrypoint: ["chown", "1000:1000", "/data"]
-    volumes:
-      - messages:/data
+    volumes: [messages:/data]
+
   kafka:
     depends_on:
-      kafka-storage:
-        condition: service_completed_successfully
+      kafka-storage: {condition: service_completed_successfully}
     image: apache/kafka:3.8.0
-    ports:
-      - "127.0.0.1:9092:9092"
+    restart: unless-stopped
+    ports: ["127.0.0.1:9092:9092"]
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
-      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
+      KAFKA_LISTENERS: PLAINTEXT://:9092,INTERNAL://:29092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092,INTERNAL://kafka:29092
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,INTERNAL:PLAINTEXT
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_LOG_DIRS: /tmp/kraft-combined-logs
-    volumes:
-      - messages:/tmp/kraft-combined-logs
+      KAFKA_HEAP_OPTS: -Xms128m -Xmx512m
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:29092 --list >/dev/null"]
+      interval: 30s
+      timeout: 15s
+      retries: 5
+      start_period: 40s
+    volumes: [messages:/tmp/kraft-combined-logs]
+
+  discovery-service:
+    <<: *spring
+    build: ./discovery-service
+    ports: ["127.0.0.1:8761:8761"]
+    environment:
+      <<: *jvm
+      SERVER_PORT: 8761
+
+  gateway-service:
+    <<: *spring
+    build: ./gateway-service
+    depends_on:
+      discovery-service: {condition: service_healthy}
+    ports: ["127.0.0.1:9999:9999"]
+    environment:
+      <<: *client
+      SERVER_PORT: 9999
+
+  customer-service:
+    <<: *spring
+    build: ./customer-service
+    depends_on: *dependencies
+    ports: ["127.0.0.1:8056:8056"]
+    environment:
+      <<: *api
+      SERVER_PORT: 8056
+      SPRING_DATASOURCE_URL: jdbc:h2:file:/data/customers
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+    volumes: [customers:/data]
+
+  ebank-service:
+    <<: *spring
+    build: ./ebank-service
+    depends_on:
+      <<: *dependencies
+      customer-service: {condition: service_healthy}
+    ports: ["127.0.0.1:8057:8057"]
+    environment:
+      <<: *api
+      SERVER_PORT: 8057
+      BANK_CLIENT_SECRET: ${BANK_CLIENT_SECRET:?}
+      SPRING_DATASOURCE_URL: jdbc:h2:file:/data/accounts
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+    volumes: [accounts:/data]
+
+  credit-service:
+    <<: *spring
+    build: ./credit-service
+    depends_on:
+      <<: *dependencies
+      kafka: {condition: service_healthy}
+    ports: ["127.0.0.1:8059:8059"]
+    environment:
+      <<: *api
+      SERVER_PORT: 8059
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      SPRING_DATASOURCE_URL: jdbc:h2:file:/data/credits
+    volumes: [credits:/data]
+
+  notification-service:
+    <<: *spring
+    build: ./notification-service
+    depends_on:
+      <<: *dependencies
+      kafka: {condition: service_healthy}
+    ports: ["127.0.0.1:8060:8060"]
+    environment:
+      <<: *api
+      SERVER_PORT: 8060
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      SPRING_DATASOURCE_URL: jdbc:h2:file:/data/notifications
+    volumes: [notifications:/data]
+
+  ebank-bot:
+    <<: *spring
+    build: ./ebank-bot
+    depends_on:
+      <<: *dependencies
+      credit-service: {condition: service_healthy}
+      ebank-service: {condition: service_healthy}
+    ports: ["127.0.0.1:8058:8058"]
+    environment:
+      <<: *api
+      SERVER_PORT: 8058
+      BOT_CLIENT_SECRET: ${BOT_CLIENT_SECRET:?}
+      CREDIT_MCP_URL: http://credit-service:8059
+      CUSTOMER_MCP_URL: http://customer-service:8056
+      BANK_MCP_URL: http://ebank-service:8057
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-default}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      DISCORD_TOKEN: ${DISCORD_TOKEN:-}
+      TELEGRAM_ENABLED: ${TELEGRAM_ENABLED:-false}
+      TELEGRAM_TOKEN: ${TELEGRAM_TOKEN:-}
+      TELEGRAM_USERNAME: ${TELEGRAM_USERNAME:-}
+
+  angular:
+    profiles: [stack]
+    build: ./angular-front
+    restart: unless-stopped
+    depends_on:
+      gateway-service: {condition: service_healthy}
+    ports: ["127.0.0.1:4200:80"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/"]
+      interval: 15s
+
 volumes:
   identity:
   messages:
+  customers:
+  accounts:
+  credits:
+  notifications:

@@ -3,12 +3,13 @@ import { HttpInterceptorFn } from '@angular/common/http';
 import { catchError, from, switchMap, throwError } from 'rxjs';
 import Keycloak from 'keycloak-js';
 
-export const gateway = 'http://localhost:9999';
+const local = location.origin === 'http://localhost:4200';
+export const gateway = local ? 'http://localhost:9999' : location.origin + '/backend';
 
 @Injectable({ providedIn: 'root' })
 export class SessionService {
   private readonly oidc = new Keycloak({
-    url: 'http://localhost:8080',
+    url: local ? 'http://localhost:8080' : location.origin,
     realm: 'ebank',
     clientId: 'ebank-web',
   });

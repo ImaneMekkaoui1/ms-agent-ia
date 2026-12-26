@@ -2,6 +2,7 @@ package org.mekkaoui.imane.ebankservice;
 
 import org.mekkaoui.imane.ebankservice.entities.BankAccount;
 import org.mekkaoui.imane.ebankservice.services.EbankService;
+import org.mekkaoui.imane.ebankservice.repository.BankAccountRepository;
 import org.springframework.boot.CommandLineRunner;
 import io.swagger.v3.oas.annotations.OpenAPIDefinition;
 import io.swagger.v3.oas.annotations.enums.SecuritySchemeType;
@@ -32,8 +33,9 @@ public class EbankServiceApplication {
     }
 
     @Bean
-    CommandLineRunner commandLineRunner(EbankService ebankService){
+    CommandLineRunner commandLineRunner(EbankService ebankService, BankAccountRepository accounts){
         return args -> {
+          if (accounts.count() != 0) return;
           for (int i=1;i<=3;i++){
               ebankService.save(BankAccount.builder()
                               .type(Math.random()>0.5?"CURRENT-ACCOUNT":"SAVING-ACCOUNT")
