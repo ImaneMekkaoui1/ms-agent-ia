@@ -10,6 +10,9 @@
       },
       {
         "name": "CONSEILLER"
+      },
+      {
+        "name": "MCP_CREDIT"
       }
     ]
   },
@@ -139,6 +142,14 @@
           "temporary": false,
           "value": "${NORA_PASSWORD}"
         }
+      ]
+    },
+    {
+      "username": "service-account-ebank-bot",
+      "enabled": true,
+      "serviceAccountClientId": "ebank-bot",
+      "realmRoles": [
+        "MCP_CREDIT"
       ]
     }
   ]

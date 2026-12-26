@@ -3,6 +3,10 @@ package org.mekkaoui.imane.ebankservice;
 import org.mekkaoui.imane.ebankservice.entities.BankAccount;
 import org.mekkaoui.imane.ebankservice.services.EbankService;
 import org.springframework.boot.CommandLineRunner;
+import io.swagger.v3.oas.annotations.OpenAPIDefinition;
+import io.swagger.v3.oas.annotations.enums.SecuritySchemeType;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.security.SecurityScheme;
 import org.mekkaoui.imane.ebanksecurity.ApiSecurity;
 import org.mekkaoui.imane.ebanksecurity.ServiceToken;
 import org.springframework.context.annotation.Import;
@@ -11,6 +15,8 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.cloud.openfeign.EnableFeignClients;
 import org.springframework.context.annotation.Bean;
 
+@OpenAPIDefinition(security = @SecurityRequirement(name = "keycloak"))
+@SecurityScheme(name = "keycloak", type = SecuritySchemeType.HTTP, scheme = "bearer", bearerFormat = "JWT")
 @SpringBootApplication
 @Import({ApiSecurity.class, ServiceToken.class})
 @EnableFeignClients

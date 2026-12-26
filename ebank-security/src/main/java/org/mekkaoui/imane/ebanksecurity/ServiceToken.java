@@ -12,7 +12,7 @@ public class ServiceToken {
     private Instant renewAt = Instant.MIN;
     private String token;
 
-    public ServiceToken(@Value("${spring.security.oauth2.resourceserver.jwt.issuer-uri}") String issuer,
+    public ServiceToken(@Value("${KEYCLOAK_INTERNAL_ISSUER:${spring.security.oauth2.resourceserver.jwt.issuer-uri}}") String issuer,
                         @Value("${spring.application.name}") String clientId,
                         @Value("${ebank.client-secret}") String secret) {
         this.client = RestClient.create(issuer + "/protocol/openid-connect/token");
