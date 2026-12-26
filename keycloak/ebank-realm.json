@@ -1,6 +1,14 @@
 {
   "realm": "ebank",
+  "displayName": "E-Bank",
+  "displayNameHtml": "E-Bank",
   "enabled": true,
+  "loginTheme": "ebank",
+  "internationalizationEnabled": true,
+  "supportedLocales": [
+    "fr"
+  ],
+  "defaultLocale": "fr",
   "registrationAllowed": false,
   "bruteForceProtected": true,
   "roles": {
@@ -23,6 +31,7 @@
       "publicClient": true,
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": false,
+      "baseUrl": "${WEB_ORIGIN}/",
       "redirectUris": [
         "${WEB_ORIGIN}/*"
       ],

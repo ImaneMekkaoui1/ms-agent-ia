@@ -55,6 +55,7 @@ services:
       start_period: 90s
     volumes:
       - ./keycloak/ebank-realm.json:/opt/keycloak/data/import/ebank-realm.json:ro
+      - ./keycloak/themes/ebank:/opt/keycloak/themes/ebank:ro
       - identity:/opt/keycloak/data
 
   kafka-storage:

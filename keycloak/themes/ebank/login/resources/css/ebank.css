@@ -1,0 +1,406 @@
+/* Thème Keycloak 26.8.1 — E-Bank (palette claire vert pétrole, cohérente avec Angular) */
+:root {
+    --ebank-ink: #152e40;
+    --ebank-accent: #076b60;
+    --ebank-accent-hover: #044f49;
+    --ebank-accent-soft: #eaf4f2;
+    --ebank-accent-ring: rgba(7, 107, 96, 0.16);
+    --ebank-muted: #596c7c;
+    --ebank-border: #dfe7ec;
+    --ebank-input-border: #ccd7e0;
+    --ebank-bg: #f4f7f9;
+    --ebank-card-radius: 20px;
+
+    /* Surcharges variables Keycloak v2 & PatternFly v5 */
+    --keycloak-card-top-color: var(--ebank-accent);
+    --keycloak-bg-logo-url: url("../img/ebank-bg.svg");
+
+    --pf-v5-global--FontFamily--text: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --pf-v5-global--FontFamily--heading: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --pf-v5-global--primary-color--100: var(--ebank-accent);
+    --pf-v5-global--primary-color--200: var(--ebank-accent-hover);
+    --pf-v5-global--link--Color: var(--ebank-accent);
+    --pf-v5-global--link--Color--hover: var(--ebank-accent-hover);
+    --pf-v5-global--Color--100: var(--ebank-ink);
+    --pf-v5-global--Color--200: var(--ebank-muted);
+    --pf-v5-global--BorderColor--100: var(--ebank-border);
+    --pf-v5-global--BorderColor--200: var(--ebank-input-border);
+    --pf-v5-global--BackgroundColor--100: #ffffff;
+    --pf-v5-global--BackgroundColor--200: var(--ebank-bg);
+    --pf-v5-global--BorderRadius--sm: 10px;
+}
+
+/* Fond clair, lumineux et professionnel */
+html.login-pf,
+.login-pf body,
+body#keycloak-bg {
+    background-color: var(--ebank-bg) !important;
+    background-image: url("../img/ebank-bg.svg") !important;
+    background-repeat: no-repeat !important;
+    background-position: center center !important;
+    background-size: cover !important;
+    background-attachment: fixed !important;
+    color: var(--ebank-ink);
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    min-height: 100vh;
+}
+
+/* Mise en page centrée et responsive */
+.pf-v5-c-login {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2rem 1rem 2.5rem;
+    box-sizing: border-box;
+}
+
+.pf-v5-c-login__container {
+    width: 100%;
+    max-width: 28rem;
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-areas:
+        "header"
+        "main" !important;
+    row-gap: 1.35rem;
+    margin: 0 auto;
+    padding: 0;
+}
+
+/* En-tête de marque E-Bank */
+#kc-header.pf-v5-c-login__header {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    margin: 0 0 0.75rem !important;
+    padding: 0 !important;
+}
+
+#kc-header-wrapper {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.7rem;
+    padding: 0 !important;
+    margin: 0 !important;
+    font-size: 1.8rem !important;
+    font-weight: 800 !important;
+    text-transform: none !important;
+    letter-spacing: -0.04em !important;
+    line-height: 1 !important;
+    color: var(--ebank-ink) !important;
+    text-align: center;
+}
+
+#kc-header-wrapper::before {
+    content: "";
+    display: inline-block;
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+    border-radius: 12px;
+    background-image: url("../img/ebank-logo.svg");
+    background-size: contain;
+    background-repeat: no-repeat;
+    background-position: center;
+    box-shadow: 0 10px 22px -10px rgba(7, 107, 96, 0.55);
+}
+
+#kc-header::after {
+    content: "Espace bancaire sécurisé";
+    font-size: 0.86rem;
+    font-weight: 500;
+    color: var(--ebank-muted);
+    letter-spacing: 0.01em;
+    line-height: 1.2;
+}
+
+/* Carte principale blanche et soignée */
+.pf-v5-c-login__main {
+    background: #ffffff !important;
+    border: 1px solid var(--ebank-border);
+    border-radius: var(--ebank-card-radius) !important;
+    box-shadow:
+        inset 0 4px 0 0 var(--ebank-accent),
+        0 24px 48px -24px rgba(21, 46, 64, 0.16),
+        0 4px 12px -4px rgba(7, 107, 96, 0.06);
+    overflow: hidden;
+    margin: 0 !important;
+}
+
+.pf-v5-c-login__main-header {
+    border-top: none !important;
+    padding: 2.15rem 2.25rem 0.65rem !important;
+    margin: 0;
+    display: block;
+}
+
+#kc-page-title,
+.pf-v5-c-login__main-header .pf-v5-c-title {
+    color: var(--ebank-ink) !important;
+    font-size: 1.5rem !important;
+    font-weight: 760 !important;
+    letter-spacing: -0.03em;
+    line-height: 1.25;
+    margin: 0;
+}
+
+.pf-v5-c-login__main-header::after {
+    content: "Connectez-vous pour gérer vos crédits, notifications et votre assistant IA.";
+    display: block;
+    margin-top: 0.45rem;
+    font-size: 0.9rem;
+    line-height: 1.48;
+    color: var(--ebank-muted);
+}
+
+.pf-v5-c-login__main-body {
+    padding: 1.15rem 2.25rem 2rem !important;
+}
+
+/* Formulaire et labels */
+.pf-v5-c-form {
+    --pf-v5-c-form--GridGap: 1.1rem;
+}
+
+.pf-v5-c-form__label-text {
+    color: var(--ebank-ink) !important;
+    font-size: 0.875rem !important;
+    font-weight: 600 !important;
+}
+
+/* Champs de saisie PatternFly v5 sans double bordure */
+.pf-v5-c-form-control {
+    --pf-v5-c-form-control--BackgroundColor: #ffffff;
+    --pf-v5-c-form-control--Color: var(--ebank-ink);
+    --pf-v5-c-form-control--BorderRadius: 10px;
+    --pf-v5-c-form-control--before--BorderWidth: 0;
+    --pf-v5-c-form-control--after--BorderBottomWidth: 0;
+    --pf-v5-c-form-control--PaddingTop: 0.68rem;
+    --pf-v5-c-form-control--PaddingBottom: 0.68rem;
+    --pf-v5-c-form-control--PaddingLeft: 0.85rem;
+    --pf-v5-c-form-control--PaddingRight: 0.85rem;
+    border-radius: 10px !important;
+    border: 1px solid var(--ebank-input-border) !important;
+    background-color: #ffffff !important;
+    transition: border-color 0.16s ease, box-shadow 0.16s ease;
+    box-shadow: none;
+}
+
+.pf-v5-c-form-control::before,
+.pf-v5-c-form-control::after {
+    display: none !important;
+}
+
+.pf-v5-c-form-control:hover {
+    border-color: #9bb1bf !important;
+}
+
+.pf-v5-c-form-control:focus-within {
+    border-color: var(--ebank-accent) !important;
+    box-shadow: 0 0 0 3px var(--ebank-accent-ring) !important;
+}
+
+.pf-v5-c-form-control.pf-m-error,
+.pf-v5-c-form-control:has(input[aria-invalid="true"]) {
+    border-color: #c9190b !important;
+    box-shadow: 0 0 0 3px rgba(201, 25, 11, 0.12) !important;
+}
+
+.pf-v5-c-form-control > input,
+.pf-v5-c-form-control > textarea,
+.pf-v5-c-form-control > select {
+    color: var(--ebank-ink) !important;
+    background: transparent !important;
+    font-size: 0.95rem !important;
+    border: 0 !important;
+    outline: none !important;
+    box-shadow: none !important;
+}
+
+.pf-v5-c-form-control > input::placeholder {
+    color: #8fa0ad;
+}
+
+/* Groupe mot de passe + icône d'affichage */
+.pf-v5-c-input-group .pf-v5-c-form-control {
+    border-top-right-radius: 0 !important;
+    border-bottom-right-radius: 0 !important;
+}
+
+.pf-v5-c-input-group .pf-v5-c-button.pf-m-control {
+    border: 1px solid var(--ebank-input-border) !important;
+    border-left: 0 !important;
+    border-radius: 0 10px 10px 0 !important;
+    background: #f8fafb !important;
+    color: var(--ebank-muted) !important;
+    padding: 0 0.95rem !important;
+    transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.pf-v5-c-input-group .pf-v5-c-button.pf-m-control::after {
+    display: none !important;
+}
+
+.pf-v5-c-input-group .pf-v5-c-button.pf-m-control:hover,
+.pf-v5-c-input-group .pf-v5-c-button.pf-m-control:focus {
+    background: var(--ebank-accent-soft) !important;
+    color: var(--ebank-accent) !important;
+}
+
+/* Checkbox */
+.pf-v5-c-check__input {
+    accent-color: var(--ebank-accent);
+}
+
+.pf-v5-c-check__label {
+    color: var(--ebank-muted);
+    font-size: 0.875rem;
+}
+
+/* Bouton principal vert pétrole */
+.pf-v5-c-form__actions {
+    padding-top: 0.45rem !important;
+    margin-top: 0.2rem;
+}
+
+#kc-login,
+.pf-v5-c-button.pf-m-primary {
+    --pf-v5-c-button--m-primary--BackgroundColor: var(--ebank-accent);
+    --pf-v5-c-button--m-primary--hover--BackgroundColor: var(--ebank-accent-hover);
+    --pf-v5-c-button--m-primary--active--BackgroundColor: var(--ebank-accent-hover);
+    --pf-v5-c-button--m-primary--focus--BackgroundColor: var(--ebank-accent-hover);
+    background-color: var(--ebank-accent) !important;
+    border-radius: 10px !important;
+    color: #ffffff !important;
+    font-size: 0.95rem !important;
+    font-weight: 650 !important;
+    letter-spacing: -0.01em;
+    padding: 0.8rem 1.25rem !important;
+    box-shadow: 0 10px 20px -12px rgba(7, 107, 96, 0.7);
+    transition: background-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+#kc-login:hover,
+.pf-v5-c-button.pf-m-primary:hover {
+    background-color: var(--ebank-accent-hover) !important;
+    box-shadow: 0 12px 24px -12px rgba(4, 79, 73, 0.75);
+}
+
+#kc-login:focus-visible,
+.pf-v5-c-button.pf-m-primary:focus-visible {
+    outline: 3px solid var(--ebank-accent-ring);
+    outline-offset: 2px;
+}
+
+/* Liens secondaires */
+a,
+.pf-v5-c-button.pf-m-link {
+    color: var(--ebank-accent);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+a:hover,
+.pf-v5-c-button.pf-m-link:hover {
+    color: var(--ebank-accent-hover);
+    text-decoration: underline;
+}
+
+/* Messages natifs Keycloak (erreur, alerte, succès, info) */
+.pf-v5-c-alert {
+    border-radius: 12px !important;
+    border: 1px solid var(--ebank-border) !important;
+    box-shadow: none !important;
+    font-size: 0.88rem !important;
+    padding: 0.85rem 1rem !important;
+}
+
+.pf-v5-c-alert.pf-m-danger {
+    background: #fff5f6 !important;
+    border-color: #f3c4cb !important;
+    color: #932135 !important;
+}
+
+.pf-v5-c-alert.pf-m-warning {
+    background: #fff9ec !important;
+    border-color: #f1dfa9 !important;
+    color: #7c4d00 !important;
+}
+
+.pf-v5-c-alert.pf-m-success {
+    background: #effaf5 !important;
+    border-color: #b7e5d2 !important;
+    color: #0e5d44 !important;
+}
+
+.pf-v5-c-alert.pf-m-info {
+    background: #eef6fb !important;
+    border-color: #c7e0f0 !important;
+    color: #154d70 !important;
+}
+
+.pf-v5-c-helper-text__item-text.pf-m-error,
+.kc-feedback-text {
+    color: #a52438 !important;
+    font-size: 0.84rem !important;
+    font-weight: 600;
+}
+
+/* Masquer le pied de carte lorsqu'il est vide (ex. inscription désactivée) */
+.pf-v5-c-login__main-footer {
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+}
+
+.pf-v5-c-login__main-footer:has(.pf-v5-c-login__main-footer-band-item:not(:empty)) {
+    background: #fafcfd !important;
+    border-top: 1px solid var(--ebank-border) !important;
+    padding: 1rem 2.25rem !important;
+}
+
+.pf-v5-c-login__main-footer-band {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: transparent !important;
+}
+
+.pf-v5-c-login__container::after {
+    content: "Protection OAuth 2.0 · PKCE S256 · E-Bank";
+    display: block;
+    text-align: center;
+    font-size: 0.78rem;
+    color: var(--ebank-muted);
+    margin-top: 0.1rem;
+}
+
+/* Responsive mobile */
+@media (max-width: 520px) {
+    .pf-v5-c-login {
+        padding: 1.5rem 0.9rem 2rem;
+    }
+
+    #kc-header-wrapper {
+        font-size: 1.6rem !important;
+    }
+
+    #kc-header-wrapper::before {
+        width: 40px;
+        height: 40px;
+    }
+
+    .pf-v5-c-login__main-header {
+        padding: 1.75rem 1.35rem 0.6rem !important;
+    }
+
+    .pf-v5-c-login__main-body {
+        padding: 1rem 1.35rem 1.65rem !important;
+    }
+
+    .pf-v5-c-login__main-footer:has(.pf-v5-c-login__main-footer-band-item:not(:empty)) {
+        padding: 0.9rem 1.35rem !important;
+    }
+}
