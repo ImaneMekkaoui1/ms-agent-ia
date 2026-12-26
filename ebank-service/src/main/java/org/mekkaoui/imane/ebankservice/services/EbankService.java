@@ -31,8 +31,16 @@ public class EbankService {
         bankAccount.setCustomer(customerRestClient.getCustomerById(bankAccount.getCustomerId()));
         return bankAccount;
     }
-    @McpTool(description = "save new bank account")
-    public BankAccount save(@McpToolParam(description = "bank account to save(balance,type,customerId)") BankAccount bankAccount){
+
+    public record NewAccount(double balance, String type, long customerId) {}
+
+    @McpTool(name = "save", description = "Create a bank account with a generated ID and creation date")
+    public BankAccount createAccount(@McpToolParam(description = "balance, type and customerId") NewAccount bankAccount) {
+        return save(BankAccount.builder().balance(bankAccount.balance())
+                .type(bankAccount.type()).customerId(bankAccount.customerId()).build());
+    }
+
+    public BankAccount save(BankAccount bankAccount){
         try{
             Customer customer = customerRestClient.getCustomerById(bankAccount.getCustomerId());
             bankAccount.setId(UUID.randomUUID().toString());
