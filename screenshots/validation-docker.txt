@@ -1,0 +1,33 @@
+State transition from CLOSED to OPEN
+State transition from OPEN to HALF_OPEN
+State transition from HALF_OPEN to CLOSED
+Angular + Keycloak PKCE salma 200
+Angular + Keycloak PKCE nora 200
+Postman 401 Crédits sans authentification
+Postman 200 Crédits du client
+Postman 200 Notifications du client
+Postman 403 Client refusé au tableau conseiller
+Postman 403 Conseiller refusé dans les crédits personnels
+Postman 200 Tableau conseiller
+Postman 403 Répertoire interdit au client
+Postman 200 Répertoire
+Postman 200 Comptes
+Postman 200 Compte et relation Feign
+Postman 401 Chat anonyme interdit
+REST 17 assertions, 0 échec(s)
+MCP 8056 anonyme 401
+MCP 8056 client 403
+MCP 8056 bot 403
+MCP 8057 anonyme 401
+MCP 8057 client 403
+MCP 8057 bot 403
+MCP 8059 anonyme 401
+MCP 8059 client 403
+MCP 8059 conseiller 403
+MCP OK getAllCustomers
+MCP OK findCustomerById
+MCP OK getAllBankAccounts
+MCP OK getBankAccountById
+MCP OK saveCustomer
+MCP OK save
+MCP OK getBankAccountById

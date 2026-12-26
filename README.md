@@ -25,6 +25,8 @@ Etudiante en Master Systemes Distribues & Intelligence Artificielle
 
 ---
 
+> **Recette du 26 décembre 2026** — [Docker, rôles MCP, preuves et déploiement](#docker-sécurité-mcp-et-validation-du-déploiement). Le site public reste à déployer.
+
 ## Sommaire
 
 1. [Introduction et Contexte](#introduction-et-contexte)
@@ -52,6 +54,7 @@ Etudiante en Master Systemes Distribues & Intelligence Artificielle
    - [Kafka et reprise des notifications](#kafka-et-reprise-des-notifications)
 10. [Structure du Projet](#structure-du-projet)
 11. [Matrice des Technologies et Dependances](#matrice-des-technologies-et-dependances)
+12. [Docker, sécurité MCP et validation du déploiement](#docker-sécurité-mcp-et-validation-du-déploiement)
 
 ---
 
@@ -905,6 +908,133 @@ ms-agent-ia/
 | **Client Discord** | Spring Boot Starter Discord (JDA) | 4.0.1 | Interface conversationnelle Discord |
 | **Frontend Framework** | Angular | 19.x | Application client Single Page (SPA) |
 | **Programmation Reactive** | RxJS / Project Reactor | Integre | Flux asynchrones d'evenements et streaming |
+
+---
+
+## Docker, sécurité MCP et validation du déploiement
+
+**État au 26 décembre 2026.** Aucune URL publique n’a encore été vérifiée. La pile fonctionne sur Docker et a été testée en HTTPS sur la boucle locale avec une autorité de test Caddy. La validation depuis Internet reste à faire sur une VM autorisée. Les captures de cette section proviennent exclusivement des essais locaux.
+
+### Résultats observés
+
+| Parcours | Résultat |
+|---|---|
+| Maven et Angular | 13 tests Maven et 8 tests Angular sous Chrome réussis. Les essais MCP sur serveurs démarrés sont séparés de ce total. |
+| REST et Swagger UI | 11 requêtes REST, 17 assertions réussies avec Newman. Les deux répertoires ont répondu 200 dans Swagger UI après authentification. |
+| MCP Client Java | Initialisation et liste des outils sur les deux serveurs. Les six outils ont été appelés. Après création, la relecture du compte a retrouvé le nouveau client. Neuf contrôles négatifs sur trois serveurs ont renvoyé 401 ou 403. |
+| Persistance | Après recréation des conteneurs Customer-Service et EBank-Service, les quatre clients et les quatre comptes étaient présents. Le compte créé par MCP restait associé au nouveau client. |
+| Resilience4J | Deux HTTP 503 simulés ont ouvert le circuit dans le test Feign. L’appel suivant n’a pas atteint le serveur. Une sonde réussie a refermé le circuit. Lors d’un second essai, l’arrêt du conteneur Customer-Service a donné le repli `default/noEmail` en HTTP 200 puis les vraies données après reprise. |
+| HTTPS et Keycloak | Connexions PKCE de Salma, Yassine et Nora. Dépôt Angular, isolation du second client, décision du conseiller et rejet d’une seconde décision. Les routes publiques testées pour l’administration, Eureka, Actuator et MCP ont répondu 404. |
+| Kafka | Consommateur arrêté pendant la décision, décalage de 2 sur 3 et retard de 1. Après reprise, décalage de 3 sur 3 et retard nul. Une seule notification chez Salma, aucune chez Yassine. |
+| Telegram | Appel réel `getMe` en HTTP 200 avec identité vérifiée. Les messages de ce nouvel essai de crédit sont simulés dans `TelegramMcpIT` avec de vrais appels MCP et Kafka. Les captures Telegram antérieures restent dans la galerie. |
+| Gemini, chatbot et Discord | Clé Gemini et jeton Discord absents. Avec le profil par défaut, les requêtes authentifiées `/chat` et `/chatStream` ont renvoyé 404. Aucun échange Gemini ou Discord validé. |
+| GitHub Actions et hébergement | Workflow vérifié avec `actionlint`. Exécution distante, certificat public et recette en ligne en attente. |
+
+[Extraits des sorties de tests sans jeton](screenshots/validation-docker.txt) · [Collection Postman](postman/ebank.postman_collection.json) · [Test de panne](ebank-service/src/test/java/org/mekkaoui/imane/ebankservice/CustomerCircuitBreakerTests.java) · [Client de test MCP](ebank-bot/src/test/java/org/mekkaoui/imane/ebankbot/agents/BankMcpIT.java)
+
+<details>
+<summary>Rapport Postman exécuté par Newman et réponses Swagger UI</summary>
+
+Le rapport couvre le dossier REST. Les captures Swagger montrent uniquement les réponses afin de garder le jeton Bearer hors des images.
+
+![Résultats du dossier REST de la collection Postman](screenshots/newman-rest-docker.png)
+![Swagger UI, GET /customers](screenshots/swagger-customers-docker.png)
+![Swagger UI, GET /accounts](screenshots/swagger-accounts-docker.png)
+</details>
+
+<details>
+<summary>Décision et notification après reprise Kafka en HTTPS local</summary>
+
+La même référence de démonstration figure dans les deux espaces. Le libellé Telegram correspond ici au scénario simulé par le client MCP.
+
+![Décision de Nora sous Docker](screenshots/docker-https-decision.png)
+![Notification privée de Salma après reprise du consommateur](screenshots/docker-https-notification.png)
+<img src="screenshots/docker-https-mobile.png" alt="Vérification sous Chrome au format mobile" width="320">
+</details>
+
+### Démarrer les huit applications conteneurisées
+
+Le profil `stack` de [Compose](compose.yaml) ajoute les sept services de [services.xml](services.xml) et Angular aux conteneurs Kafka et Keycloak du guide initial. `ebank-security` est une bibliothèque. Le projet Maven racine ne fournit pas de service réseau. Les images Java utilisent les JAR compilés avec Java 21 et tournent sans privilèges root. Le Dockerfile Angular compile l’application et sert les fichiers avec Nginx.
+
+Depuis la racine, avec Java 21+, Docker Compose v2 récent et OpenSSL, arrêter d’abord les éventuels processus locaux utilisant les mêmes ports. Pour une base isolée, définir un nom de projet distinct avant de démarrer.
+
+```bash
+export COMPOSE_PROJECT_NAME=ebank-demo
+test -f .env || ./scripts/init-env.sh
+./mvnw -B -ntp -f services.xml clean verify
+docker compose --profile stack config --quiet
+docker compose --profile stack up -d --build --wait --wait-timeout 480
+./scripts/wait-stack.sh
+docker compose --profile stack ps
+```
+
+Ouvrir [Angular](http://localhost:4200) avec `salma` ou `yassine` pour le parcours client, et `nora` pour le conseiller. Les mots de passe sont dans le fichier local protégé. Kafka annonce `kafka:29092` aux conteneurs et `localhost:9092` aux outils locaux. Le navigateur utilise l’émetteur Keycloak public, tandis que les serveurs récupèrent les clés et les jetons techniques sur le réseau interne.
+
+`docker compose --profile stack stop` conserve les volumes des quatre bases H2, de Kafka et de Keycloak. Les clients et comptes initiaux sont créés uniquement lorsque leur table est vide. En mode cloud, PostgreSQL conserve les données de Keycloak. Cette configuration de démonstration utilise une seule instance de chaque service. Sauvegarder les volumes et le fichier de configuration avant une migration.
+
+### Autorisations MCP
+
+Les règles suivantes mettent à jour les descriptions historiques de l’assistant. Le transport est HTTP Streamable sur `/mcp`. La vérification porte sur le JWT, son émetteur, l’audience `ebank-api`, le client OAuth et les rôles.
+
+| Identité | Customer-Service et EBank-Service | Credit-Service |
+|---|---|---|
+| Sans jeton valide | 401 | 401 |
+| `ebank-web` avec `CLIENT` | 403 | 403 |
+| `ebank-web` avec `CONSEILLER` | Lecture et création par client MCP direct | 403 |
+| `ebank-bot` avec `MCP_CREDIT` | 403 | Association, dépôt confirmé et suivi Telegram |
+| `ebank-service` | Lecture REST d’un client par Feign, aucun accès MCP | 403 |
+
+Le chatbot web ouvre des sessions MCP avec le JWT du conseiller pour la durée de la requête. Seuls `getAllCustomers`, `findCustomerById`, `getAllBankAccounts` et `getBankAccountById` sont présentés au modèle. Le client MCP direct peut aussi appeler `saveCustomer` et `save` avec le rôle conseiller. Les conversations générales des clients, de Telegram et de Discord ne reçoivent aucun de ces outils. Le canal privé de crédit reste séparé.
+
+**Royaume déjà importé.** Keycloak conserve un royaume existant au redémarrage. Pour préserver les utilisateurs, créer le rôle de royaume `MCP_CREDIT` et l’attribuer au compte de service du client `ebank-bot` dans *Clients → ebank-bot → Service account roles*. Renouveler ensuite son jeton. Sur une base neuve, [le fichier d’import](keycloak/ebank-realm.json) effectue cette attribution. Conserver les secrets correspondant au royaume existant.
+
+### Reproduire les essais
+
+Les scripts utilisent Chrome et Node 22.13+ et lisent `.env` ou le fichier désigné par `EBANK_ENV`. Ils récupèrent les jetons au cours de la connexion PKCE, en mémoire. Le mode `capture` remplace les captures de validation correspondantes. Le rapport HTML reste dans `.local`.
+
+```bash
+npm install --prefix .local --no-audit --no-fund playwright-core@1.66.1 newman@6.2.3 newman-reporter-htmlextra@1.23.1
+node scripts/check-api.cjs rest swagger mcp
+node scripts/check-api.cjs rest swagger capture
+```
+
+Pour les essais manuels, importer la collection v2.1 dans Postman et lancer le dossier REST dans l’ordre. Utiliser les variables locales `baseUrl`, `clientToken` et `advisorToken` avec les jetons d’accès sans préfixe. Dans [Swagger Customer](http://localhost:8056/swagger-ui/index.html) et [Swagger EBank](http://localhost:8057/swagger-ui/index.html), utiliser *Authorize* avec le jeton du conseiller, puis *Try it out* et *Execute*. Ne pas synchroniser les valeurs ni capturer le bloc curl authentifié.
+
+Le scénario suivant écrit dans une **base de démonstration initialement vide**. Terminer le parcours de crédit avant de tester les créations MCP, car le scénario vérifie les trois clients et les trois comptes initiaux. Le dossier de sortie distinct préserve la galerie existante.
+
+```bash
+export EBANK_CAPTURES=.local/recette
+node scripts/verify.cjs create
+docker compose --profile stack stop notification-service
+node scripts/verify.cjs decide
+docker compose --profile stack start notification-service
+node scripts/verify.cjs verify
+node scripts/verify.cjs unlink
+MCP_WRITE_TEST=true node scripts/check-api.cjs mcp
+```
+
+Pour vérifier le repli sur une installation de test, arrêter `customer-service`, exécuter `node scripts/check-api.cjs fallback`, redémarrer le service puis relancer `./scripts/wait-stack.sh` et `node scripts/check-api.cjs rest`. Le test Maven `CustomerCircuitBreakerTests` observe séparément les transitions internes du circuit avec des seuils propres au test.
+
+Les dossiers facultatifs de la collection permettent de distinguer les accès aux fournisseurs et la génération effective. Renseigner les variables locales décrites dans le guide initial, choisir un modèle disponible et activer `ai,discord` pour les deux canaux. Garder une seule instance de polling Telegram. Vérifier les quotas du projet avant tout appel facturable.
+
+```bash
+node scripts/check-api.cjs google discord
+docker compose --profile stack up -d --wait ebank-bot
+node scripts/check-api.cjs ai
+```
+
+Le contrôle Google lit [les métadonnées du modèle](https://ai.google.dev/api/models) et celui de Discord vérifie [l’identité du bot](https://docs.discord.com/developers/resources/user#get-current-user). Le dossier Gemini exige du texte sur les deux routes du chatbot. Pour valider les échanges réels, envoyer depuis un compte humain un message dans le salon Discord privé autorisé, puis effectuer le parcours Telegram privé du guide et comparer la référence avec Angular. Éviter toute donnée bancaire réelle.
+
+### Hébergement et CI/CD
+
+La cible retenue est une VM Linux [Oracle Cloud Always Free Ampere A1](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm) sous réserve de capacité et du quota gratuit du compte. Vérifier le coût annoncé avant de créer la VM. Une VM existante avec Docker convient également. Aucun abonnement payant n’a été engagé.
+
+1. Préparer Docker Compose v2, Python 3, curl et un utilisateur de déploiement autorisé à utiliser Docker. Faire pointer le DNS vers la VM. Ouvrir TCP 80 et 443 et limiter SSH aux accès de déploiement et d’administration. Les autres ports publiés par Compose écoutent sur la boucle locale.
+2. Sur la VM, dans une copie neuve du projet, exécuter `./scripts/init-env.sh` une seule fois. Compléter `DOMAIN` avec le nom DNS seul, sans schéma ni chemin, et vérifier `KC_DB_PASSWORD` ainsi que les variables des canaux utilisés. Garder le fichier en mode 600. En déploiement automatisé, le placer dans `~/ebank/.env`, en dehors des répertoires de livraison. Le workflow ne transfère aucun fichier de secrets applicatifs.
+3. Pour un premier déploiement manuel avec Java 21, compiler les JAR avec `./mvnw -B -ntp -f services.xml clean verify` puis lancer `EBANK_ENV="$HOME/ebank/.env" ./scripts/deploy.sh`. Le [complément Compose](compose.cloud.yaml) démarre Keycloak en mode production avec PostgreSQL et [Caddy](deploy/Caddyfile) pour TLS. L’origine HTTPS sert Angular, les chemins OpenID du royaume et les routes API autorisées sous `/backend`. Le nom public détermine les redirections PKCE et l’origine CORS de la Gateway. Pour un royaume préexistant, actualiser aussi les URI de redirection et les origines de `ebank-web` dans Keycloak.
+4. Dans GitHub, créer l’environnement protégé `production`. Définir les variables `DEPLOY_HOST`, `DEPLOY_USER` et `PUBLIC_ORIGIN` (origine HTTPS sans barre finale). Utiliser les secrets d’environnement `DEPLOY_SSH_KEY` et `DEPLOY_KNOWN_HOSTS` pour une clé de déploiement dédiée et la ligne de clé hôte vérifiée indépendamment. Activer la variable **du dépôt** `DEPLOY_ENABLED=true` uniquement quand la cible est prête.
+5. Le [workflow](.github/workflows/ebank.yml) teste les changements sur une pile éphémère. Le déploiement de `main` exige le succès des tests et l’activation explicite de la cible. Il transfère les JAR validés et les fichiers de déploiement dans `~/ebank/releases/<sha>`. Le script [check-public.sh](scripts/check-public.sh) contrôle le certificat, Angular, l’émetteur, le POST avec origine, les refus anonymes et la fermeture des routes internes depuis la VM puis depuis le runner.
+6. Depuis une autre connexion, relancer `./scripts/check-public.sh "$PUBLIC_ORIGIN"` puis `PUBLIC_ORIGIN="$PUBLIC_ORIGIN" node scripts/check-api.cjs rest ai` avec les comptes de démonstration de la cible. Pour contrôler les ports privés, utiliser un tunnel SSH local vers les ports 8056, 8057, 8059 et 8080 de la VM et préciser `PUBLIC_ORIGIN` lors des essais MCP. Reprendre les contrôles Kafka et messagerie sur une base dédiée. Publier l’URL et les captures distantes seulement après vérification.
 
 ---
 
