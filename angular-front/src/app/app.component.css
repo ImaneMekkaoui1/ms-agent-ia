@@ -2,6 +2,13 @@ header {
   background: white;
   border-bottom: 1px solid var(--border);
 }
+header.public-header {
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(10px);
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
 header .shell,
 .brand,
 nav,
@@ -23,6 +30,7 @@ a {
   font-size: 1.35rem;
   color: var(--ink);
   letter-spacing: -0.04em;
+  font-weight: 800;
 }
 .brand i {
   background: var(--accent);
@@ -43,13 +51,17 @@ nav a:hover {
   color: var(--accent);
   border-color: var(--accent);
 }
+.public-nav a {
+  padding: 0.5rem 0;
+  border-bottom: 2px solid transparent;
+}
 .identity {
   margin-left: auto;
   gap: 14px;
   font-weight: 600;
   text-transform: capitalize;
 }
-.identity button {
+.identity > button:not(.login-cta) {
   border: 1px solid var(--border);
   background: white;
   border-radius: 50%;
@@ -57,18 +69,26 @@ nav a:hover {
   height: 38px;
   color: var(--ink);
 }
-.identity button:hover {
+.identity > button:not(.login-cta):hover {
   background: #eaf4f2;
 }
-main {
+.login-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  text-transform: none;
+  padding: 0.58rem 1.05rem;
+  white-space: nowrap;
+}
+main.shell {
   padding: 2.5rem 0 5rem;
   overflow-wrap: anywhere;
 }
 @media (max-width: 740px) {
   header .shell {
     flex-wrap: wrap;
-    gap: 0.4rem;
-    padding-top: 1rem;
+    gap: 0.5rem;
+    padding: 0.85rem 0;
   }
   nav {
     order: 3;
@@ -76,11 +96,16 @@ main {
     justify-content: space-between;
     gap: 0.3rem;
   }
+  .public-nav {
+    justify-content: flex-start;
+    gap: 1.2rem;
+    padding-top: 0.35rem;
+  }
   nav a {
     padding: 0.75rem 0;
     font-size: 0.85rem;
   }
-  main {
+  main.shell {
     padding-top: 1.5rem;
   }
 }

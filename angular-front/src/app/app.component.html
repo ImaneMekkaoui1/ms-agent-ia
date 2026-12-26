@@ -1,17 +1,33 @@
-<header>
+<header [class.public-header]="!session.authenticated">
   <div class="shell">
-    <a class="brand" routerLink="/"><i class="bi bi-bank2"></i>E-Bank</a>
-    <nav aria-label="Navigation principale">
-      <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{exact:true}">Crédits</a>
-      @if (session.advisor) {
-        <a routerLink="/clients" routerLinkActive="active">Clients</a>
-        <a routerLink="/accounts" routerLinkActive="active">Comptes</a>
-      }
-      <a routerLink="/bot" routerLinkActive="active">Assistant IA</a>
-    </nav>
-    <div class="identity"><span>{{ session.username }}</span>
-      <button (click)="session.logout()" title="Déconnexion" aria-label="Déconnexion"><i class="bi bi-box-arrow-right"></i></button>
-    </div>
+    <a class="brand" [routerLink]="session.authenticated ? '/credits' : '/'"><i class="bi bi-bank2"></i>E-Bank</a>
+    @if (session.authenticated) {
+      <nav aria-label="Navigation principale">
+        <a routerLink="/credits" routerLinkActive="active">Crédits</a>
+        @if (session.advisor) {
+          <a routerLink="/clients" routerLinkActive="active">Clients</a>
+          <a routerLink="/accounts" routerLinkActive="active">Comptes</a>
+        }
+        <a routerLink="/bot" routerLinkActive="active">Assistant IA</a>
+      </nav>
+      <div class="identity">
+        <span>{{ session.username }}</span>
+        <button (click)="session.logout()" title="Déconnexion" aria-label="Déconnexion">
+          <i class="bi bi-box-arrow-right"></i>
+        </button>
+      </div>
+    } @else {
+      <nav class="public-nav" aria-label="Navigation d’accueil">
+        <a href="#services">Services</a>
+        <a href="#parcours">Parcours</a>
+        <a href="#securite">Sécurité</a>
+      </nav>
+      <div class="identity">
+        <button class="btn btn-primary login-cta" type="button" (click)="session.login()">
+          <i class="bi bi-box-arrow-in-right"></i> Se connecter
+        </button>
+      </div>
+    }
   </div>
 </header>
-<main class="shell"><router-outlet /></main>
+<main [class.shell]="session.authenticated"><router-outlet /></main>
