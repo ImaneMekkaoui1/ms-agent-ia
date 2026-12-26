@@ -1,0 +1,104 @@
+name: E-Bank
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: angular-front/package-lock.json
+      - name: Tests Spring, Kafka et Resilience4J
+        run: ./mvnw -B -ntp -f services.xml clean verify
+      - name: Tests Angular
+        working-directory: angular-front
+        run: |
+          npm ci
+          npm test -- --watch=false --browsers=ChromeHeadless
+      - name: Environnement Docker éphémère
+        run: |
+          ./scripts/init-env.sh
+          DOMAIN=localhost docker compose -f compose.yaml -f compose.cloud.yaml --profile stack config --quiet
+          docker compose --profile stack up -d --build --wait --wait-timeout 480
+          ./scripts/wait-stack.sh
+          npm install --prefix .local --no-audit --no-fund playwright-core@1.66.1 newman@6.2.3
+      - name: Keycloak, Swagger, Postman et crédit multicanal
+        env:
+          EBANK_CAPTURES: .local/ci
+        run: |
+          node scripts/check-api.cjs rest swagger
+          for stage in create decide verify unlink; do node scripts/verify.cjs "$stage"; done
+          MCP_WRITE_TEST=true node scripts/check-api.cjs mcp
+      - name: État des conteneurs
+        if: failure()
+        run: if test -f .env; then docker compose --profile stack ps; fi
+      - name: Préparer les JAR validés
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DEPLOY_ENABLED == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: spring-jars
+          path: |
+            *-service/target/*.jar
+            ebank-bot/target/*.jar
+          if-no-files-found: error
+          retention-days: 1
+
+  deploy:
+    needs: verify
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 25
+    concurrency: ebank-production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: spring-jars
+      - name: Déployer sur la VM et vérifier le site HTTPS
+        env:
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+          PUBLIC_ORIGIN: ${{ vars.PUBLIC_ORIGIN }}
+          SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          [[ "$DEPLOY_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ && "$DEPLOY_USER" =~ ^[a-z_][a-z0-9_-]*$ ]]
+          umask 077
+          printf '%s\n' "$SSH_PRIVATE_KEY" > "$RUNNER_TEMP/id"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$RUNNER_TEMP/hosts"
+          ssh_args=(-i "$RUNNER_TEMP/id" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$RUNNER_TEMP/hosts")
+          target="$DEPLOY_USER@$DEPLOY_HOST"
+          release="ebank/releases/$GITHUB_SHA"
+          prepare="test -s ebank/.env && mkdir -p '$release'"
+          deploy="tar -xzf - -C '$release' && cd '$release' && EBANK_ENV=../../.env ./scripts/deploy.sh"
+          # Le SHA est résolu par le runner, puis transmis tel quel à la VM.
+          # shellcheck disable=SC2029
+          ssh "${ssh_args[@]}" "$target" "$prepare"
+          # shellcheck disable=SC2029
+          tar -czf - compose.yaml compose.cloud.yaml keycloak/ebank-realm.json deploy/Caddyfile \
+            scripts/{check-public,deploy}.sh angular-front \
+            {ebank-bot,*-service}/{Dockerfile,.dockerignore,target/*.jar} |
+            ssh "${ssh_args[@]}" "$target" "$deploy"
+          ./scripts/check-public.sh "$PUBLIC_ORIGIN"
