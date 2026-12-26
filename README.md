@@ -55,6 +55,7 @@ Etudiante en Master Systemes Distribues & Intelligence Artificielle
 10. [Structure du Projet](#structure-du-projet)
 11. [Matrice des Technologies et Dependances](#matrice-des-technologies-et-dependances)
 12. [Docker, sécurité MCP et validation du déploiement](#docker-sécurité-mcp-et-validation-du-déploiement)
+13. [Page d’accueil publique et thème Keycloak E-Bank](#page-daccueil-publique-et-thème-keycloak-e-bank)
 
 ---
 
@@ -1035,6 +1036,41 @@ La cible retenue est une VM Linux [Oracle Cloud Always Free Ampere A1](https://d
 4. Dans GitHub, créer l’environnement protégé `production`. Définir les variables `DEPLOY_HOST`, `DEPLOY_USER` et `PUBLIC_ORIGIN` (origine HTTPS sans barre finale). Utiliser les secrets d’environnement `DEPLOY_SSH_KEY` et `DEPLOY_KNOWN_HOSTS` pour une clé de déploiement dédiée et la ligne de clé hôte vérifiée indépendamment. Activer la variable **du dépôt** `DEPLOY_ENABLED=true` uniquement quand la cible est prête.
 5. Le [workflow](.github/workflows/ebank.yml) teste les changements sur une pile éphémère. Le déploiement de `main` exige le succès des tests et l’activation explicite de la cible. Il transfère les JAR validés et les fichiers de déploiement dans `~/ebank/releases/<sha>`. Le script [check-public.sh](scripts/check-public.sh) contrôle le certificat, Angular, l’émetteur, le POST avec origine, les refus anonymes et la fermeture des routes internes depuis la VM puis depuis le runner.
 6. Depuis une autre connexion, relancer `./scripts/check-public.sh "$PUBLIC_ORIGIN"` puis `PUBLIC_ORIGIN="$PUBLIC_ORIGIN" node scripts/check-api.cjs rest ai` avec les comptes de démonstration de la cible. Pour contrôler les ports privés, utiliser un tunnel SSH local vers les ports 8056, 8057, 8059 et 8080 de la VM et préciser `PUBLIC_ORIGIN` lors des essais MCP. Reprendre les contrôles Kafka et messagerie sur une base dédiée. Publier l’URL et les captures distantes seulement après vérification.
+
+---
+
+## Page d’accueil publique et thème Keycloak E-Bank
+
+Deux évolutions d’interface ont été ajoutées sans modifier la logique métier, le flux OIDC/PKCE S256, les jetons JWT, les rôles `CLIENT`/`CONSEILLER`, MCP ni Kafka.
+
+### 1. Page d’accueil publique (`/`)
+
+- Accessible sans authentification sur `/` (desktop et mobile).
+- Présente **E-Bank**, la **gestion des crédits**, l’**assistant IA**, les **notifications Kafka** et le canal **Telegram** avec une charte vert pétrole cohérente avec l’existant.
+- Bouton **Se connecter** redirigeant vers Keycloak avec PKCE S256 et retour vers `/credits`.
+- Toutes les routes privées (`/credits`, `/clients`, `/accounts`, `/bot`) restent protégées par des gardes Angular ; les routes `/clients` et `/accounts` restent réservées au rôle `CONSEILLER`.
+- La déconnexion ramène sur la page d’accueil publique (`/`).
+- Compatibilité conservée : en local (`http://localhost:4200`), API sur `http://localhost:9999` et Keycloak sur `http://localhost:8080` ; en environnement déployé (Azure), API sur `/backend` et Keycloak sur `/auth`.
+
+| Page d’accueil desktop | Version mobile (390 px) |
+|---|---|
+| [![Page d’accueil publique E-Bank](screenshots/accueil-public.png)](screenshots/accueil-public.png) | [<img src="screenshots/accueil-public-mobile.png" alt="Page d’accueil publique E-Bank sur mobile" width="200">](screenshots/accueil-public-mobile.png) |
+
+### 2. Thème Keycloak 26.8.1 personnalisé (`ebank`)
+
+- Thème placé dans [`keycloak/themes/ebank/`](keycloak/themes/ebank/) et monté en lecture seule dans [`compose.yaml`](compose.yaml).
+- Reprend le logo E-Bank, la palette claire vert pétrole (`#076b60`, `#152e40`, `#f4f7f9`) et la typographie de l’application Angular en remplacement du thème sombre générique.
+- Libellés et messages natifs conservés en français (`messages_fr.properties`), y compris les messages d’erreur d’authentification.
+- Configuré dans [`keycloak/ebank-realm.json`](keycloak/ebank-realm.json) (`loginTheme: "ebank"`, `defaultLocale: "fr"`). Pour un realm déjà existant (Azure ou volume Docker conservé), il suffit d’activer le thème dans **Realm settings → Themes → Login theme : `ebank`** et la langue française dans **Localization** afin de préserver les utilisateurs et données.
+
+| Connexion E-Bank desktop | Message d’erreur natif en français | Version mobile (390 px) |
+|---|---|---|
+| [![Connexion Keycloak thème E-Bank](screenshots/keycloak-ebank-connexion.png)](screenshots/keycloak-ebank-connexion.png) | [![Erreur native Keycloak en français](screenshots/keycloak-ebank-erreur.png)](screenshots/keycloak-ebank-erreur.png) | [<img src="screenshots/keycloak-ebank-mobile.png" alt="Connexion Keycloak E-Bank sur mobile" width="180">](screenshots/keycloak-ebank-mobile.png) |
+
+### Validation réalisée
+
+- Compilation Angular de production (`npm run build`) et **10 tests unitaires** réussis sous ChromeHeadless (`npm test -- --watch=false --browsers=ChromeHeadless`).
+- Vérification navigateur réelle (Playwright + Keycloak 26.8.1) : accès public à `/`, redirection PKCE S256 sur `/credits`, `/clients`, `/accounts` et `/bot`, affichage du thème français et du message d’erreur natif, connexions `CLIENT` (`salma`) et `CONSEILLER` (`nora`), blocage des routes conseiller pour un client et déconnexion vers `/`.
 
 ---
 
