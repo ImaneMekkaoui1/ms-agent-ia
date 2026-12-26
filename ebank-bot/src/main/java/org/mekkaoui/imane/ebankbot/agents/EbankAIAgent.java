@@ -34,7 +34,7 @@ public class EbankAIAgent {
 
         return chatClient
                 .prompt(prompt)
-                .toolCallbacks(java.util.List.of(tools))
+                .tools((Object[]) tools)
                 .advisors(advisor -> advisor.param(
                         ChatMemory.CONVERSATION_ID,
                         conversationId
@@ -46,7 +46,7 @@ public class EbankAIAgent {
 
         return chatClient
                 .prompt(prompt)
-                .toolCallbacks(java.util.List.of(tools))
+                .tools((Object[]) tools)
                 .advisors(advisor -> advisor.param(
                         ChatMemory.CONVERSATION_ID,
                         conversationId

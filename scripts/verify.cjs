@@ -5,9 +5,14 @@ const { chromium } = require('node:module').createRequire(
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
-process.loadEnvFile('.env');
-const base = 'http://localhost:9999';
-const url = 'http://localhost:4200/';
+process.loadEnvFile(process.env.EBANK_ENV || '.env');
+const origin = process.env.PUBLIC_ORIGIN || 'http://localhost:4200';
+const local = origin === 'http://localhost:4200';
+if (!local) assert.match(origin, /^https:\/\/[a-z0-9.-]+(:\d+)?$/i);
+const base = local ? 'http://localhost:9999' : origin + '/backend';
+const url = origin + '/';
+const evidence = process.env.EBANK_CAPTURES || 'screenshots';
+fs.mkdirSync(evidence, { recursive: true });
 const stage = process.argv[2];
 assert(
   ['create', 'decide', 'verify', 'unlink'].includes(stage),
@@ -53,6 +58,8 @@ function chat(values) {
         if (r.url().startsWith(base + '/api/') && r.headers().authorization) auth = r.headers().authorization;
       });
       await p.goto(url);
+      await p.locator('#username').waitFor();
+      assert.equal(new URL(p.url()).origin, local ? 'http://localhost:8080' : origin);
       await p.locator('#username').fill(name);
       await p.locator('#password').fill(process.env[name.toUpperCase() + '_PASSWORD']);
       const loaded = p.waitForResponse(
@@ -89,7 +96,7 @@ function chat(values) {
         await deposit.click();
         await p.locator('.success strong').waitFor();
         console.log('Angular confirmé', await p.locator('.success strong').innerText());
-        await p.screenshot({ path: 'screenshots/credit-depot.png', fullPage: true });
+        await p.screenshot({ path: evidence + '/credit-depot.png', fullPage: true });
       }
       if (!credits.some((c) => c.channel === 'TELEGRAM')) {
         await p.getByText('Générer un code').click();
@@ -128,7 +135,7 @@ function chat(values) {
     console.log('Clients et comptes via Gateway OK');
     if (stage === 'create') {
       await a.locator('.request').filter({ hasText: tg.reference }).waitFor();
-      await a.screenshot({ path: 'screenshots/credit-conseiller.png', fullPage: true });
+      await a.screenshot({ path: evidence + '/credit-conseiller.png', fullPage: true });
       assert.equal(stats.pending, 2);
     }
     if (stage === 'decide') {
@@ -145,7 +152,7 @@ function chat(values) {
       assert.equal(changed.rejected, 0);
       assert(changed.averageSeconds >= 0);
       console.log('Décision irréversible, délai moyen', changed.averageSeconds);
-      await a.screenshot({ path: 'screenshots/credit-decision.png', fullPage: true });
+      await a.screenshot({ path: evidence + '/credit-decision.png', fullPage: true });
     }
     if (stage === 'unlink') {
       assert.equal((await p.api('/api/telegram/link', 'DELETE')).status(), 204);
@@ -154,7 +161,8 @@ function chat(values) {
     if (stage === 'verify') {
       assert.equal(tg.status, 'ACCEPTED');
       for (let i = 0; i < 35; i++) {
-        if ((await p.api('/api/notifications')).status() === 200) break;
+        const response = await p.api('/api/notifications');
+        if (response.status() === 200 && (await response.json()).some(n => n.reference === tg.reference)) break;
         await p.waitForTimeout(2000);
       }
       await p.getByRole('button', { name: 'Actualiser' }).click();
@@ -163,9 +171,9 @@ function chat(values) {
       assert.equal(notices[0].reference, tg.reference);
       assert.equal((await get(other, '/api/notifications')).length, 0);
       await p.locator('.notice').waitFor();
-      await p.screenshot({ path: 'screenshots/credit-notification.png', fullPage: true });
+      await p.screenshot({ path: evidence + '/credit-notification.png', fullPage: true });
       await p.setViewportSize({ width: 390, height: 844 });
-      await p.screenshot({ path: 'screenshots/credit-mobile.png', fullPage: true });
+      await p.screenshot({ path: evidence + '/credit-mobile.png', fullPage: true });
       assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       console.log('1 notification privée, statut et mobile OK');
       chat({ DEMO_REFERENCE: tg.reference });
