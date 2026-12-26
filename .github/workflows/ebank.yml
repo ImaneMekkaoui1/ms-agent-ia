@@ -51,7 +51,7 @@ jobs:
         if: failure()
         run: if test -f .env; then docker compose --profile stack ps; fi
       - name: Préparer les JAR validés
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DEPLOY_ENABLED == 'true'
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DEPLOY_ENABLED == 'true' && vars.DEPLOY_TARGET == 'dedicated-compose'
         uses: actions/upload-artifact@v4
         with:
           name: spring-jars
@@ -61,11 +61,12 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # La VM Azure Nginx + JVM natives ne doit jamais recevoir la pile Compose.
   deploy:
     needs: verify
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DEPLOY_ENABLED == 'true'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DEPLOY_ENABLED == 'true' && vars.DEPLOY_TARGET == 'dedicated-compose'
     runs-on: ubuntu-latest
-    environment: production
+    environment: compose-production
     timeout-minutes: 25
     concurrency: ebank-production
     steps:
@@ -97,7 +98,7 @@ jobs:
           # shellcheck disable=SC2029
           ssh "${ssh_args[@]}" "$target" "$prepare"
           # shellcheck disable=SC2029
-          tar -czf - compose.yaml compose.cloud.yaml keycloak/ebank-realm.json deploy/Caddyfile \
+          tar -czf - compose.yaml compose.cloud.yaml keycloak/ebank-realm.json keycloak/themes/ebank deploy/Caddyfile \
             scripts/{check-public,deploy}.sh angular-front \
             {ebank-bot,*-service}/{Dockerfile,.dockerignore,target/*.jar} |
             ssh "${ssh_args[@]}" "$target" "$deploy"

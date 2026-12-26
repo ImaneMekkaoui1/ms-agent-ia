@@ -5,32 +5,14 @@ const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 process.loadEnvFile(process.env.EBANK_ENV || '.env');
-const origin = process.env.PUBLIC_ORIGIN || 'http://localhost:4200';
-const local = origin === 'http://localhost:4200';
-const base = local ? 'http://localhost:9999' : origin + '/backend';
-const issuer = local ? 'http://localhost:8080' : origin;
+const { base, issuer, login, logout } = require('./browser-login.cjs');
 const modes = new Set(process.argv.slice(2));
 const capture = modes.has('capture');
-if (!local) assert.match(origin, /^https:\/\/[a-z0-9.-]+(:\d+)?$/i);
 
-async function login(browser, name) {
+async function session(browser, name) {
   const page = await browser.newPage({ viewport: { width: 1370, height: 930 }, locale: 'fr-FR' });
   page.setDefaultTimeout(30000);
-  await page.goto(origin);
-  await page.locator('#username').waitFor();
-  assert.equal(new URL(page.url()).origin, issuer);
-  await page.locator('#username').fill(name);
-  await page.locator('#password').fill(process.env[name.toUpperCase() + '_PASSWORD']);
-  const loaded = page.waitForResponse(r => r.url().startsWith(base + '/api/') &&
-    r.url().includes('credits') && r.request().method() === 'GET');
-  await page.locator('#kc-login').click();
-  const response = await loaded;
-  assert.equal(response.status(), 200);
-  const auth = response.request().headers().authorization;
-  assert(auth?.startsWith('Bearer '));
-  await page.locator('h1').waitFor();
-  console.log('Angular + Keycloak PKCE', name, response.status());
-  return { page, token: auth.substring(7) };
+  return { page, token: await login(page, name) };
 }
 
 function collection(folder, variables) {
@@ -134,8 +116,8 @@ async function mcp(client, advisor) {
   if (!['rest', 'ai', 'swagger', 'mcp', 'fallback'].some(m => modes.has(m))) return;
   const browser = await chromium.launch({channel: 'chrome'});
   try {
-    const client = await login(browser, 'salma');
-    const advisor = await login(browser, 'nora');
+    const client = await session(browser, 'salma');
+    const advisor = await session(browser, 'nora');
     const auth = { baseUrl: base, clientToken: client.token, advisorToken: advisor.token };
     if (modes.has('fallback')) {
       const accounts = base + '/EBANK-SERVICE/accounts';
@@ -168,10 +150,11 @@ async function mcp(client, advisor) {
     }
     if (modes.has('mcp')) await mcp(client.token, advisor.token);
     if (modes.has('ai')) assert(await collection('Gemini', auth));
+    await Promise.all([logout(client.page), logout(advisor.page)]);
   } finally {
     await browser.close();
   }
 })().catch(err => {
-  console.error(err.name, err.stack.split('\n').filter(line => line.includes('check-api.cjs')).join('\n'));
+  console.error(err.name, err.stack.split('\n').filter(line => /(check-api|browser-login)\.cjs/.test(line)).join('\n'));
   process.exitCode = 1;
 });

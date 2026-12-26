@@ -6,11 +6,7 @@ const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 process.loadEnvFile(process.env.EBANK_ENV || '.env');
-const origin = process.env.PUBLIC_ORIGIN || 'http://localhost:4200';
-const local = origin === 'http://localhost:4200';
-if (!local) assert.match(origin, /^https:\/\/[a-z0-9.-]+(:\d+)?$/i);
-const base = local ? 'http://localhost:9999' : origin + '/backend';
-const url = origin + '/';
+const { base, login: browserLogin } = require('./browser-login.cjs');
 const evidence = process.env.EBANK_CAPTURES || 'screenshots';
 fs.mkdirSync(evidence, { recursive: true });
 const stage = process.argv[2];
@@ -57,19 +53,7 @@ function chat(values) {
       p.on('request', (r) => {
         if (r.url().startsWith(base + '/api/') && r.headers().authorization) auth = r.headers().authorization;
       });
-      await p.goto(url);
-      await p.locator('#username').waitFor();
-      assert.equal(new URL(p.url()).origin, local ? 'http://localhost:8080' : origin);
-      await p.locator('#username').fill(name);
-      await p.locator('#password').fill(process.env[name.toUpperCase() + '_PASSWORD']);
-      const loaded = p.waitForResponse(
-        (r) =>
-          r.url().startsWith(base + '/api/') && r.url().includes('credits') && r.request().method() === 'GET',
-      );
-      await p.locator('#kc-login').click();
-      const response = await loaded;
-      assert.equal(response.status(), 200);
-      await p.locator('h1').waitFor();
+      await browserLogin(p, name);
       console.log(name, await p.locator('h1').innerText());
       p.api = (path, method = 'GET', body) =>
         ctx.request.fetch(base + path, { method, headers: { Authorization: auth }, data: body });
@@ -186,7 +170,7 @@ function chat(values) {
     err.message.slice(0, 450),
     err.stack
       .split('\n')
-      .filter((s) => s.includes('verify.cjs'))
+      .filter((s) => /(verify|browser-login)\.cjs/.test(s))
       .join('\n'),
   );
   process.exitCode = 1;
