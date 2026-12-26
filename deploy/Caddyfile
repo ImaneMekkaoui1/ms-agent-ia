@@ -1,0 +1,29 @@
+{$DOMAIN} {
+    encode gzip
+    header {
+        X-Content-Type-Options nosniff
+        Referrer-Policy same-origin
+        Strict-Transport-Security "max-age=31536000"
+    }
+
+    @oidc path /realms/ebank /realms/ebank/* /resources/*
+    handle @oidc {
+        reverse_proxy keycloak:8080 {
+            header_up X-Forwarded-Port 443
+        }
+    }
+    @api path /backend/api/credits /backend/api/credits/* /backend/api/advisor/* /backend/api/notifications /backend/api/telegram/* /backend/customers /backend/customers/* /backend/EBANK-SERVICE/accounts /backend/EBANK-SERVICE/accounts/* /backend/EBANK-BOT/chat /backend/EBANK-BOT/chatStream
+    handle @api {
+        uri strip_prefix /backend
+        reverse_proxy gateway-service:9999 {
+            flush_interval -1
+        }
+    }
+    @internal path /backend/* /admin* /realms/* /actuator* /mcp* /eureka* /swagger* /v3/*
+    handle @internal {
+        respond 404
+    }
+    handle {
+        reverse_proxy angular:80
+    }
+}

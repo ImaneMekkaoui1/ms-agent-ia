@@ -1,8 +1,10 @@
 <div align="center">
 
-# EBank — Architecture Microservices et Agent IA Bancaire
+# E-Bank — Architecture microservices et agent IA bancaire
 
-### Solution bancaire distribuee, reactive et pilotee par l'Intelligence Artificielle Generative via Spring Cloud, Spring AI et MCP (Model Context Protocol)
+**[Ouvrir E-Bank sur Azure](https://ms-agent-ia-imane.spaincentral.cloudapp.azure.com/)** · [Démonstration](#démonstration-pour-lenseignant) · [Vérifications en ligne](#vérifications-sur-azure) · [Résultats de la CI](#intégration-continue-et-déploiement)
+
+Application bancaire distribuée avec Spring Cloud, Spring AI, MCP (Model Context Protocol) et Angular.
 
 <br/>
 
@@ -19,13 +21,30 @@
 <br/>
 
 **Auteure : Imane Mekkaoui**  
-Etudiante en Master Systemes Distribues & Intelligence Artificielle
+Étudiante en master Systèmes distribués et intelligence artificielle
 
 </div>
 
 ---
 
+## Démonstration pour l’enseignant
+
+Ce scénario suit une demande de crédit depuis son dépôt jusqu’à la notification de la décision. Utiliser les accès de démonstration communiqués séparément et des données fictives.
+
+| Étape | Action | Résultat attendu |
+|---|---|---|
+| 1. Accueil | Ouvrir [l’application publique](https://ms-agent-ia-imane.spaincentral.cloudapp.azure.com/) puis choisir **Se connecter**. | Le formulaire Keycloak **Connexion à votre espace** apparaît en français. |
+| 2. Dépôt | Se connecter avec `salma` (`CLIENT`). Dans **Mes crédits**, saisir **25 000 MAD** sur **24 mois**, cocher la confirmation et cliquer sur **Déposer ma demande**. | Une référence apparaît sous **Demande enregistrée**. La noter pour retrouver le bon dossier parmi les demandes en attente. |
+| 3. Changement de rôle | Cliquer sur **Déconnexion**, puis se reconnecter avec `nora` (`CONSEILLER`). | **Suivi des crédits** présente les indicateurs et les demandes reçues. |
+| 4. Décision | Rechercher la référence notée, choisir **Traiter**, saisir un motif et cliquer sur **Accepter** ou **Refuser**. | Le statut et les compteurs changent. La décision est définitive. |
+| 5. Suivi | Se déconnecter, revenir avec `salma` et cliquer sur **Actualiser**. | **Mes demandes** et **Notifications** affichent la même référence, la décision et le motif. Si nécessaire, actualiser après quelques secondes pour laisser le temps au consommateur Kafka de traiter l’événement. |
+
+Les [contrôles publics sur Azure](#vérifications-sur-azure) et les [tests authentifiés en CI](#intégration-continue-et-déploiement) sont détaillés séparément.
+
 ## Sommaire
+
+- [Démonstration pour l’enseignant](#démonstration-pour-lenseignant)
+- [Trois modes d’exécution](#trois-modes-dexécution) · [Architecture Azure](#architecture-azure) · [Vérifications sur Azure](#vérifications-sur-azure)
 
 1. [Introduction et Contexte](#introduction-et-contexte)
 2. [Architecture Globale du Systeme](#architecture-globale-du-systeme)
@@ -42,7 +61,7 @@ Etudiante en Master Systemes Distribues & Intelligence Artificielle
    - [Crédit par Telegram et suivi des demandes](#crédit-par-telegram-et-suivi-des-demandes)
 5. [Galerie des Tests et Captures d'Ecran](#galerie-des-tests-et-captures-decran)
    - [Captures du parcours de crédit](#9-connexion-et-rôles-keycloak)
-   - [Résultats des nouveaux tests](#résultats-des-tests-du-parcours-de-crédit)
+   - [Résultats historiques du parcours de crédit](#résultats-des-tests-du-parcours-de-crédit)
    - [Dépôt Telegram réel, contrôles HTTP et reprise Kafka](#14-du-dépôt-telegram-réel-à-la-notification)
 6. [Specifications de l'API REST](#specifications-de-lapi-rest)
 7. [Pre-requis Techniques](#pre-requis-techniques)
@@ -52,15 +71,21 @@ Etudiante en Master Systemes Distribues & Intelligence Artificielle
    - [Kafka et reprise des notifications](#kafka-et-reprise-des-notifications)
 10. [Structure du Projet](#structure-du-projet)
 11. [Matrice des Technologies et Dependances](#matrice-des-technologies-et-dependances)
+12. [Docker, sécurité MCP et validation du déploiement](#docker-sécurité-mcp-et-validation-du-déploiement)
+    - [Résultats locaux](#résultats-locaux) · [Démarrage de la pile](#démarrer-les-huit-applications-conteneurisées) · [Autorisations MCP](#autorisations-mcp)
+    - [Reproduire les essais](#reproduire-les-essais) · [Cible Compose avec Caddy](#cible-compose-avec-caddy)
+13. [Page d’accueil publique et thème Keycloak E-Bank](#page-daccueil-publique-et-thème-keycloak-e-bank)
+14. [Intégration continue et déploiement](#intégration-continue-et-déploiement)
 
 ---
 
 ## Introduction et Contexte
 
-Le projet **EBank** est une plateforme bancaire distribuee moderne concue pour repondre aux standards d'architecture d'entreprise : haute disponibilite, modularite, resilience, separation des responsabilites et interaction intelligente.
+Le projet **E-Bank** illustre la séparation des responsabilités entre microservices, la résilience des échanges et le contrôle des accès dans une application bancaire distribuée.
 
-Au-dela des operations bancaires traditionnelles (gestion des clients et des comptes bancaires), la plateforme integre un **Agent Conversationnel IA autonome**. Construit avec le framework **Spring AI** et s'appuyant sur les modeles de fondation **Google Gemini**, cet agent est directement connecte aux microservices metiers par le standard emergent **MCP (Model Context Protocol)**. Il est accessible a travers plusieurs canaux simultanes :
-- Une application Web SPA en **Angular 19** avec streaming reactif des reponses (Server-Sent Events / reactive streams).
+La **première partie** associe la gestion des clients et des comptes à un agent conversationnel. Le profil `ai` utilise **Spring AI** et **Google Gemini**. Le protocole **MCP** permet d’appeler les outils métier autorisés. Selon la configuration, trois interfaces donnent accès à l’assistant.
+
+- Une application web en **Angular 19** avec affichage progressif des réponses du flux réactif `/chatStream`.
 - Un bot de messagerie mobile **Telegram**.
 - Un bot communautaire **Discord**.
 
@@ -68,9 +93,45 @@ La **deuxième partie** ajoute les demandes de crédit aux services existants. U
 
 ---
 
+## Trois modes d’exécution
+
+| Mode | Interface et accès HTTP | Services et infrastructure |
+|---|---|---|
+| [Développement local](#guide-dinstallation-et-ordonnancement-du-deploiement) | Angular sur `localhost:4200`, Keycloak sur `localhost:8080`, Gateway sur `localhost:9999` | Sept JAR lancés avec [run.sh](scripts/run.sh). Compose démarre Kafka et Keycloak. |
+| [Pile Docker Compose complète](#démarrer-les-huit-applications-conteneurisées) | Le profil `stack` sert Angular via son conteneur Nginx. Le complément [compose.cloud.yaml](compose.cloud.yaml) ajoute Caddy en frontal HTTPS sur un hôte dédié. | Angular, les sept services, Kafka et Keycloak sont conteneurisés. Le complément ajoute PostgreSQL pour Keycloak. |
+| [Déploiement Azure actuel](#architecture-azure) | Nginx sur Ubuntu sert Angular et relaie `/auth` et `/backend` en HTTPS. | Les sept services Java tournent directement sur la VM. Docker Compose héberge Kafka et Keycloak. |
+
+### Architecture Azure
+
+L’application est hébergée avec **Azure for Students** dans la région **Spain Central**. La VM **Ubuntu 24.04** dispose de **2 vCPU**, **4 Go de RAM** et **4 Go de swap**. Nginx assure la terminaison HTTPS avec un certificat **Let's Encrypt** géré par **Certbot**. Caddy appartient uniquement à la variante Compose sur hôte dédié.
+
+| Chemin public | Destination derrière Nginx | Fonction |
+|---|---|---|
+| `/` | Fichiers statiques Angular | Accueil public et navigation de l’application monopage |
+| `/auth` | Keycloak, royaume `ebank` | Connexion OpenID Connect, PKCE S256 et déconnexion |
+| `/backend` | Spring Cloud Gateway | Routage des appels REST vers les services métier et contrôle du JWT par les services protégés |
+
+Les sept processus Spring Boot sont `discovery-service`, `gateway-service`, `customer-service`, `ebank-service`, `credit-service`, `notification-service` et `ebank-bot`. Le [module de sécurité partagé](ebank-security/) est intégré aux applications qui l’utilisent. La disponibilité du site dépend de l’état de la VM et des processus. La reprise automatique après redémarrage de la VM n’a pas été vérifiée.
+
+### Vérifications sur Azure
+
+Contrôles réalisés le **26 décembre 2026** depuis Internet, dans un navigateur sans session et par requêtes HTTPS en lecture seule.
+
+| Contrôle | Observation |
+|---|---|
+| [Accueil public](https://ms-agent-ia-imane.spaincentral.cloudapp.azure.com/) | HTTP 200, certificat Let’s Encrypt valide, page Angular et bouton **Se connecter** visibles. |
+| [Découverte OpenID Connect](https://ms-agent-ia-imane.spaincentral.cloudapp.azure.com/auth/realms/ebank/.well-known/openid-configuration) | HTTP 200. L’émetteur annoncé correspond au domaine HTTPS public suivi de `/auth/realms/ebank`. |
+| Accès à la connexion | Le bouton ouvre le formulaire français du thème `ebank`. La requête utilise PKCE S256 et indique `/credits` comme destination après connexion. |
+| Routes Angular privées | L’accès direct à `/credits`, `/clients`, `/accounts` et `/bot` redirige vers Keycloak avec la route demandée comme destination de retour. |
+| API sans jeton | `GET /backend/api/credits`, `GET /backend/api/advisor/credits` et `GET /backend/api/notifications` renvoient chacun HTTP 401. |
+
+Ces observations couvrent l’accès public et les protections avant authentification. Les dépôts, décisions, notifications, appels MCP et essais de panne décrits plus bas ont leurs propres preuves locales ou en CI. Aucun échange avec Gemini, Discord ou Telegram n’est attesté sur Azure. Les contrôles publics ne déterminent pas la révision de chaque JAR déployé.
+
+---
+
 ## Architecture Globale du Systeme
 
-Les services s’enregistrent dans Eureka. Angular passe par la Gateway. Le bot appelle les serveurs MCP avec un jeton de service délivré par Keycloak.
+Le schéma présente les ports du développement local et les canaux optionnels. Les services s’enregistrent dans Eureka. Angular passe par la Gateway. Pour les lectures bancaires, le bot relaie le JWT du conseiller. Le client MCP de crédit emploie son propre jeton de service.
 
 ```mermaid
 flowchart TB
@@ -88,8 +149,8 @@ flowchart TB
     Bot -->|Dialogue et confirmation| MCP["Client MCP de crédit"]
     MCP -->|linkTelegram, submitCredit, listCredits| Credit["Credit-Service · 8059"]
     Bot --> AI["Spring AI · Gemini"]
-    AI -->|MCP| Customer["Customer-Service · 8056"]
-    AI -->|MCP| Bank["EBank-Service · 8057"]
+    AI -->|MCP · lecture conseiller| Customer["Customer-Service · 8056"]
+    AI -->|MCP · lecture conseiller| Bank["EBank-Service · 8057"]
     Bank -->|OpenFeign et OAuth 2.0| Customer
     Customer --> CustomersDB[("H2 · Clients")]
     Bank --> AccountsDB[("H2 · Comptes")]
@@ -174,7 +235,8 @@ Microservice dedie au cycle de vie des clients bancaires.
 
 - **Composant** : Spring Boot Web MVC + Spring Data JPA
 - **Stockage** : Base relationnelle H2 en memoire (`jdbc:h2:mem:customer-db`)
-- **Modele Metier** : Entite `Customer` (identifiant, nom, prenom, adresse email).
+- **Modèle métier** — Entité `Customer` (identifiant, nom et adresse électronique).
+- **Serveur MCP** — `getAllCustomers`, `findCustomerById` et `saveCustomer` via Streamable HTTP.
 - **Contrat d'API** :
   - `GET /customers` : Liste exhaustive des clients.
   - `GET /customers/{id}` : Consultation d'un client par son identifiant unique.
@@ -194,7 +256,7 @@ Microservice coeur metier charge des comptes bancaires, de la communication inte
   - Client declaratif **Spring Cloud OpenFeign** (`CustomerRestClient`) interrogeant le service `CUSTOMER-SERVICE`.
   - Mecanisme de tolerance aux pannes **Resilience4j Circuit Breaker** pour pallier l'indisponibilite eventuelle du service client.
 - **Serveur MCP (Model Context Protocol)** :
-  - Protocole : `streamable` (Server-Sent Events / HTTP).
+  - Transport Streamable HTTP sur `/mcp`.
   - Methodes decorees avec `@McpTool` et parametrees avec `@McpToolParam`.
 
 ```java
@@ -204,8 +266,8 @@ public List<BankAccount> getAllBankAccounts() { ... }
 @McpTool(description = "Get bank account by id")
 public BankAccount getBankAccountById(@McpToolParam(description = "bank account id") String id) { ... }
 
-@McpTool(description = "save new bank account")
-public BankAccount save(@McpToolParam(description = "bank account to save(balance,type,customerId)") BankAccount bankAccount) { ... }
+@McpTool(name = "save", description = "Create a bank account with a generated ID and creation date")
+public BankAccount createAccount(@McpToolParam(description = "balance, type and customerId") NewAccount bankAccount) { ... }
 ```
 
 ---
@@ -216,7 +278,7 @@ Agent autonome base sur les LLM (Google Gemini) capable d'interpreter des intent
 
 - **Moteur IA** : Spring AI 2.0.1 avec le modele Google Generative AI (Gemini).
 - **Gestion de Contexte** : `MessageChatMemoryAdvisor` conservant un fil de memoire par session ou par utilisateur.
-- **Client MCP** — Avec le profil `ai`, Spring AI utilise Streamable HTTP pour joindre Customer-Service et EBank-Service. Le `ToolCallbackProvider` expose leurs outils au `ChatClient`. Le client MCP de crédit est isolé du modèle.
+- **Client MCP** — Avec le profil `ai`, [AdvisorTools](ebank-bot/src/main/java/org/mekkaoui/imane/ebankbot/agents/AdvisorTools.java) ne fournit au `ChatClient` que les outils de lecture du conseiller authentifié. Le client MCP de crédit reste isolé du modèle.
 - **Canaux d'Interaction** :
   - **REST API Synchrone** : `GET /chat?query=...&conversationId=...`
   - **REST API Asynchrone Reactive** : `GET /chatStream?query=...&conversationId=...` retournant un flux `Flux<String>`.
@@ -229,6 +291,7 @@ Agent autonome base sur les LLM (Google Gemini) capable d'interpreter des intent
 
 Application monopage moderne developpee en Angular 19 (composants autonomes Standalone, RxJS et directives structurelles avancees).
 
+- **Accueil** ([HomeComponent](angular-front/src/app/home/)) — La route publique `/` présente les services et ouvre la connexion Keycloak. [Les gardes Angular](angular-front/src/app/app.routes.ts) protègent les autres routes.
 - **Composant Clients** (`ClientsComponent`) : Affichage des clients sous forme de tableau reactif via `AsyncPipe` et gestion des etats de chargement / erreur.
 - **Composant Comptes** (`AccountsComponent`) : Consultation des comptes bancaires, type de compte (Courant / Epargne), solde et proprietaire.
 - **Composant Assistant IA** (`BotUiComponent`) : Interface conversationnelle supportant les requetes instantanees et le streaming progressif de texte avec rendu Markdown dynamique via `ngx-markdown`.
@@ -259,7 +322,7 @@ La mise à jour SQL cible uniquement une demande encore en attente. Une seconde 
 
 ## Protocole MCP et Fonctionnement de l'Agent IA
 
-Le **Model Context Protocol (MCP)** standardise la maniere dont les modeles d'IA decouvrent et invoquent des fonctionnalites applicatives :
+Le **Model Context Protocol (MCP)** standardise la découverte et l’appel des outils métier. Le schéma ci-dessous conserve les exemples et canaux de la première partie. Dans la version sécurisée, la consultation de la liste générale des clients et comptes est réservée au conseiller sur le Web. Les [autorisations MCP](#autorisations-mcp) détaillent les contrôles par canal.
 
 ```
 [Utilisateur]
@@ -310,7 +373,7 @@ Le brouillon expire après dix minutes. `/annuler`, `/demandes` ou le redémarra
 
 ## Galerie des Tests et Captures d'Ecran
 
-Les huit premières captures conservent la démonstration initiale sur données fictives. Les captures suivantes présentent le parcours de crédit sécurisé.
+Les huit premières captures conservent la démonstration initiale sur données fictives. Les suivantes présentent le parcours de crédit sécurisé. Ces campagnes historiques documentent les versions testées à l’époque. Les [contrôles sur Azure](#vérifications-sur-azure) sont consignés séparément.
 
 ### 1. Annuaire de Services Eureka (Service Discovery)
 
@@ -436,6 +499,8 @@ Après acceptation de la demande Telegram de 18 500 MAD sur 36 mois, le tableau 
 
 ### Résultats des tests du parcours de crédit
 
+Cette première campagne locale précède l’ajout de l’accueil public. Les totaux de l’époque sont conservés pour interpréter les captures. La [suite Angular actuelle](#intégration-continue-et-déploiement) compte **10/10 tests réussis**.
+
 | Vérification | Résultat observé |
 |---|---|
 | Maven et Angular | Compilations réussies. 13 tests Java réussis (12 dans les services et 1 à la racine) et 8 tests Angular réussis sous Chrome. Angular signale un dépassement du seuil d’avertissement du paquet initial et quatre sélecteurs CSS ignorés. |
@@ -453,7 +518,7 @@ Les captures du dossier de 18 500 MAD proviennent de la démonstration avec mess
 
 ### 14. Du dépôt Telegram réel à la notification
 
-Le 19 décembre 2026, Salma a confirmé **25 000 MAD sur 24 mois** dans le chat privé Telegram à 13 h 42 UTC. Le bot lui a remis la référence **`46093ba6-2c0b-4036-be7e-bbeba74ae274`**. Nora a repris ce même dossier dans Angular et l’a accepté à 18 h 51 UTC, pendant l’arrêt de Notification-Service.
+Le 19 décembre 2026, lors d’un essai avec les services locaux et le réseau Telegram réel, Salma a confirmé **25 000 MAD sur 24 mois** dans le chat privé Telegram à 13 h 42 UTC. Le bot lui a remis la référence **`46093ba6-2c0b-4036-be7e-bbeba74ae274`**. Nora a repris ce même dossier dans Angular et l’a accepté à 18 h 51 UTC, pendant l’arrêt de Notification-Service.
 
 | 1. Confirmation dans Telegram | 2. Dossier en attente chez Nora | 3. Décision et compteurs actualisés |
 |---|---|---|
@@ -599,6 +664,8 @@ Avant de proceder au demarrage, verifiez que les elements suivants sont installe
 
 ## Guide d'Installation et Ordonnancement du Deploiement
 
+Ce guide concerne le **développement local**. Pour exécuter aussi les applications dans Docker, suivre le [guide de la pile complète](#démarrer-les-huit-applications-conteneurisées). La [démonstration sur Azure](#démonstration-pour-lenseignant) ne nécessite aucune installation.
+
 Depuis la racine du dépôt, initialiser les paramètres locaux, démarrer Keycloak et Kafka, puis compiler les modules avec le wrapper Maven. Le fichier [services.xml](services.xml) regroupe les services et leur module de sécurité partagé.
 
 ```bash
@@ -743,9 +810,9 @@ server.port=8058
 # Configuration du modele LLM Google Gemini
 spring.ai.google.genai.api-key=${GEMINI_API_KEY}
 
-# Configuration du client MCP vers ebank-service
-spring.ai.mcp.client.streamable-http.connections.ebank.url=http://localhost:8057
-spring.ai.mcp.client.streamable-http.connections.customer.url=http://localhost:8056
+# Serveurs MCP des clients, comptes et crédits
+ebank.bank-url=${BANK_MCP_URL:http://localhost:8057}
+ebank.customer-url=${CUSTOMER_MCP_URL:http://localhost:8056}
 ebank.credit-url=${CREDIT_MCP_URL:http://localhost:8059}
 
 # Parametres Telegram Bot (optionnel)
@@ -773,7 +840,7 @@ Le fichier [ebank-realm.json](keycloak/ebank-realm.json) est importé automatiqu
 
 - [Keycloak](http://localhost:8080/) émet les jetons du domaine `ebank`. Angular utilise le client public `ebank-web`, le flux Authorization Code avec PKCE S256 et des jetons en mémoire. L’intercepteur envoie le jeton à la Gateway uniquement.
 - Les services Spring Security valident signature, dates, émetteur `KEYCLOAK_ISSUER` et audience `ebank-api`. Ils distinguent le client OAuth par `azp`. L’identité bancaire du parcours crédit est le `sub` vérifié. Le nom d’utilisateur sert à l’affichage. Aucun identifiant de client ni canal n’est accepté dans le formulaire.
-- Les clients confidentiels `ebank-bot` et `ebank-service` utilisent le flux Client Credentials avec `BOT_CLIENT_SECRET` et `BANK_CLIENT_SECRET`. Le premier peut appeler MCP, le second lire un client via Feign. Les jetons techniques ne donnent aucun rôle de conseiller.
+- Les clients confidentiels `ebank-bot` et `ebank-service` utilisent le flux Client Credentials avec `BOT_CLIENT_SECRET` et `BANK_CLIENT_SECRET`. Le premier accède aux seuls outils MCP de crédit avec `MCP_CREDIT`. Le second lit un client via Feign. Les jetons techniques ne donnent aucun rôle de conseiller.
 - Cette configuration vise un poste de développement de confiance. Keycloak utilise le mode développement. Kafka est en clair sur la boucle locale avec un seul courtier. Utiliser exclusivement des données de démonstration.
 
 ### Paramètres Telegram et profils de l’assistant
@@ -794,12 +861,14 @@ Kafka assure une livraison au moins une fois. Le producteur est idempotent. Noti
 
 ### Table de Correspondance des Ports
 
+Ces ports s’appliquent au développement local. Sur Azure, le navigateur utilise le domaine HTTPS et les chemins relayés par Nginx.
+
 | Composant | Port Reseau | Role et Protocole |
 |---|---|---|
 | **Discovery Service** | 8761 | Eureka Server HTTP / Tableau de bord |
 | **Gateway Service** | 9999 | Point d'entree HTTP WebFlux / Reverse Proxy |
-| **Customer Service** | 8056 | Service REST JPA Clients |
-| **EBank Service** | 8057 | Service REST JPA Comptes + MCP Server SSE |
+| **Customer Service** | 8056 | REST, JPA et serveur MCP Streamable HTTP pour les clients |
+| **EBank Service** | 8057 | REST, JPA et serveur MCP Streamable HTTP pour les comptes |
 | **EBank Bot** | 8058 | Agent IA (Spring AI, Gemini, Telegram, Discord) |
 | **Angular Front** | 4200 | Application Web Monopage (SPA) |
 | **Credit-Service** | 8059 | API de crédit, association Telegram et serveur MCP |
@@ -811,22 +880,26 @@ Kafka assure une livraison au moins une fois. Le producteur est idempotent. Noti
 
 ## Structure du Projet
 
+Arborescence abrégée de la branche. Chaque application Spring Boot possède un `Dockerfile` et un `.dockerignore` à la racine de son module.
+
 ```
 ms-agent-ia/
 |
+|-- .github/workflows/ebank.yml   (CI et déploiement conditionnel sur cible Compose)
 |-- discovery-service/
 |   |-- src/main/java/org/mekkaoui/imane/discoveryservice/
 |   `-- src/main/resources/application.properties
 |
 |-- gateway-service/
 |   |-- src/main/java/org/mekkaoui/imane/gatewayservice/
+|   |-- src/main/resources/application.yml  (routes et CORS)
 |   `-- src/main/resources/application.properties
 |
 |-- customer-service/
 |   |-- src/main/java/org/mekkaoui/imane/customerservice/
 |   |   |-- controllers/       (CustomerRestController)
 |   |   |-- entities/          (Customer)
-|   |   |-- repository/        (CustomerRepository)
+|   |   |-- reposistory/       (CustomerRepository)
 |   |   `-- service/           (CustomerService)
 |   `-- src/main/resources/application.properties
 |
@@ -842,27 +915,47 @@ ms-agent-ia/
 |
 |-- ebank-bot/
 |   |-- src/main/java/org/mekkaoui/imane/ebankbot/
-|   |   |-- agents/            (EbankAIAgent avec ChatClient et MCP Tools)
+|   |   |-- agents/            (EbankAIAgent et AdvisorTools)
 |   |   |-- controllers/       (EbankChatBotController synchrone et reactif)
 |   |   |-- discord/           (DiscordBot avec annotations DiscordMapping)
 |   |   `-- telegram/          (TelegramBot, CreditConversation, CreditMcpClient)
+|   |-- src/main/resources/application-ai.properties
+|   |-- src/main/resources/application-discord.properties
 |   `-- src/main/resources/application.properties
 |
 |-- credit-service/           (API, outils MCP, base H2 et publication Kafka)
 |-- notification-service/     (Consommateur Kafka et notifications personnelles)
 |-- ebank-security/           (JWT, rôles et jetons de service)
-|-- keycloak/                 (Import du domaine ebank)
-|-- compose.yaml              (Kafka et Keycloak)
+|-- keycloak/
+|   |-- ebank-realm.json      (clients OAuth, rôles et thème du royaume)
+|   `-- themes/ebank/login/
+|       |-- theme.properties
+|       |-- messages/messages_fr.properties
+|       |-- resources/css/ebank.css
+|       `-- resources/img/    (logo, fond et favicon)
+|-- compose.yaml              (Kafka, Keycloak et profil stack)
+|-- compose.cloud.yaml        (complément Caddy et PostgreSQL)
+|-- deploy/Caddyfile          (HTTPS de la variante Compose)
+|-- postman/ebank.postman_collection.json
 |-- services.xml              (Modules Maven)
-|-- scripts/                  (Initialisation, lancement et démonstration)
+|-- scripts/
+|   |-- init-env.sh, run.sh, wait-stack.sh
+|   |-- browser-login.cjs     (connexion et déconnexion Playwright)
+|   |-- check-api.cjs, verify.cjs, replay-decision.sh
+|   `-- deploy.sh, check-public.sh  (cible Compose dédiée)
 |
 |-- angular-front/
+|   |-- Dockerfile, nginx.conf
 |   |-- src/app/
+|   |   |-- app.component.ts, app.component.html, app.component.css
+|   |   |-- app.config.ts, app.routes.ts
+|   |   |-- home/             (home.component.ts, .html, .css et .spec.ts)
 |   |   |-- accounts/          (Consultation et gestion des comptes)
 |   |   |-- clients/           (Consultation et gestion des clients)
 |   |   |-- bot-ui/            (Chatbot conversationnel temps reel)
 |   |   |-- credit/            (Espace client et tableau de bord conseiller)
-|   |   |-- services/          (Services d'etat et intercepteurs HTTP)
+|   |   |-- services/session.service.ts  (Keycloak, PKCE, JWT et chemins HTTP)
+|   |   |-- interceptors/      (état de chargement)
 |   |   `-- model/             (Modeles TypeScript)
 |   `-- angular.json
 |
@@ -876,12 +969,17 @@ ms-agent-ia/
     |-- gateway-api-accounts.jpg
     |-- bot-client-response.png
     |-- keycloak-*.png
-    `-- credit-*.png
+    |-- credit-*.png
+    |-- accueil-public*.png, telegram-*.png
+    |-- docker-https-*.png, swagger-*-docker.png, newman-rest-docker.png
+    `-- validation-docker.txt, telegram-reel-releves.txt
 ```
 
 ---
 
 ## Matrice des Technologies et Dependances
+
+Les versions ci-dessous décrivent les dépendances du dépôt et les outils de validation. La colonne de droite précise le périmètre des composants propres à chaque environnement.
 
 | Domaine | Technologie retenue | Version | Role architectural |
 |---|---|---|---|
@@ -896,7 +994,7 @@ ms-agent-ia/
 | **Clients Declaratifs** | Spring Cloud OpenFeign | Integre | Appels HTTP inter-services transparents |
 | **Tolerance aux Pannes** | Resilience4j Circuit Breaker | Integre | Isolation des pannes en cascade |
 | **Persistance des Donnees** | Spring Data JPA / Hibernate | Integre | Mapping objet-relationnel |
-| **Base de Donnees Embarquee** | H2 Database Engine | Runtime | Clients et comptes en mémoire, crédits et notifications sur disque |
+| **Base de données embarquée** | H2 Database Engine | Runtime | En développement, clients et comptes en mémoire, crédits et notifications sur disque. Quatre volumes H2 avec le profil `stack`. |
 | **Accès aux données de crédit** | Spring JDBC | Intégré | Écritures transactionnelles et outbox |
 | **Authentification** | Keycloak et Spring Security | 26.8.1 / Spring Boot | OpenID Connect, jetons OAuth 2.0 et rôles |
 | **Événements** | Apache Kafka et Spring Kafka | 3.8.0 / Spring Boot | Publication et consommation idempotente des décisions |
@@ -905,12 +1003,214 @@ ms-agent-ia/
 | **Client Discord** | Spring Boot Starter Discord (JDA) | 4.0.1 | Interface conversationnelle Discord |
 | **Frontend Framework** | Angular | 19.x | Application client Single Page (SPA) |
 | **Programmation Reactive** | RxJS / Project Reactor | Integre | Flux asynchrones d'evenements et streaming |
+| **Accueil et session** | Angular, Keycloak JS | 19.x / 26.x | Accueil public, gardes de routes et flux Authorization Code avec PKCE S256 |
+| **Thème de connexion** | `ebank`, parent `keycloak.v2` | Keycloak 26.8.1 | Formulaire natif, styles E-Bank et messages en français |
+| **Hébergement Azure** | Azure for Students, Ubuntu | 24.04 | VM de démonstration dans la région Spain Central |
+| **Accès HTTPS Azure** | Nginx, Let’s Encrypt, Certbot | VM Ubuntu | Fichiers Angular et reverse proxy vers Keycloak et la Gateway |
+| **Conteneurisation** | Docker et Docker Compose | Compose v2+ | Kafka et Keycloak sur Azure, huit images applicatives supplémentaires avec `stack` |
+| **Variante Compose dédiée** | Caddy et PostgreSQL | 2 / 17 | HTTPS et persistance Keycloak du complément `compose.cloud.yaml` |
+| **Tests fonctionnels** | Playwright Core et Newman | 1.66.1 / 6.2.3 | Navigation Chrome, authentification et exécution de la collection Postman |
+| **Intégration continue** | GitHub Actions | Java 21, Node.js 22 | [Workflow E-Bank](.github/workflows/ebank.yml) sur un runner Ubuntu |
+
+---
+
+## Docker, sécurité MCP et validation du déploiement
+
+### Résultats locaux
+
+La campagne Docker du **26 décembre 2026** a utilisé des volumes isolés et, pour les essais HTTPS, un certificat de test Caddy sur la boucle locale. Les captures de cette section proviennent de cette campagne, antérieure au nouvel accueil. Les [vérifications Azure](#vérifications-sur-azure) et les [résultats GitHub Actions](#intégration-continue-et-déploiement) ont été obtenus séparément.
+
+| Parcours | Résultat |
+|---|---|
+| Maven et Angular | 13 tests Maven et 8 tests Angular réussis lors de cette campagne. Les essais MCP sur serveurs démarrés sont comptés séparément. La suite Angular étendue est passée à **10/10** en CI. |
+| REST et Swagger UI | 11 requêtes REST, 17 assertions réussies avec Newman. Les deux répertoires ont répondu 200 dans Swagger UI après authentification. |
+| MCP Client Java | Initialisation et liste des outils sur les deux serveurs. Les six outils ont été appelés. Après création, la relecture du compte a retrouvé le nouveau client. Neuf contrôles négatifs sur trois serveurs ont renvoyé 401 ou 403. |
+| Persistance | Après recréation des conteneurs Customer-Service et EBank-Service, les quatre clients et les quatre comptes étaient présents. Le compte créé par MCP restait associé au nouveau client. |
+| Resilience4J | Deux HTTP 503 simulés ont ouvert le circuit dans le test Feign. L’appel suivant n’a pas atteint le serveur. Une sonde réussie a refermé le circuit. Lors d’un second essai, l’arrêt du conteneur Customer-Service a donné le repli `default/noEmail` en HTTP 200 puis les vraies données après reprise. |
+| HTTPS et Keycloak | Connexions PKCE de Salma, Yassine et Nora. Dépôt Angular, isolation du second client, décision du conseiller et rejet d’une seconde décision. Les routes publiques testées pour l’administration, Eureka, Actuator et MCP ont répondu 404. |
+| Kafka | Consommateur arrêté pendant la décision, décalage de 2 sur 3 et retard de 1. Après reprise, décalage de 3 sur 3 et retard nul. Une seule notification chez Salma, aucune chez Yassine. |
+| Telegram | Appel réel `getMe` en HTTP 200 avec identité vérifiée. Les messages de ce nouvel essai de crédit sont simulés dans `TelegramMcpIT` avec de vrais appels MCP et Kafka. Les captures Telegram antérieures restent dans la galerie. |
+| Gemini, chatbot et Discord | Clé Gemini et jeton Discord absents. Avec le profil par défaut, les requêtes authentifiées `/chat` et `/chatStream` ont renvoyé 404. Aucun échange Gemini ou Discord validé pendant cette campagne. |
+| Workflow | Analyse statique réussie avec `actionlint`. Les deux [exécutions GitHub Actions](#intégration-continue-et-déploiement) ont ensuite validé le commit `d50a8cc`. |
+
+[Extraits des sorties de tests sans jeton](screenshots/validation-docker.txt) · [Collection Postman](postman/ebank.postman_collection.json) · [Test de panne](ebank-service/src/test/java/org/mekkaoui/imane/ebankservice/CustomerCircuitBreakerTests.java) · [Client de test MCP](ebank-bot/src/test/java/org/mekkaoui/imane/ebankbot/agents/BankMcpIT.java)
+
+<details>
+<summary>Rapport Postman exécuté par Newman et réponses Swagger UI</summary>
+
+Le rapport couvre le dossier REST. Les captures Swagger montrent uniquement les réponses afin de garder le jeton Bearer hors des images.
+
+![Résultats du dossier REST de la collection Postman](screenshots/newman-rest-docker.png)
+![Swagger UI, GET /customers](screenshots/swagger-customers-docker.png)
+![Swagger UI, GET /accounts](screenshots/swagger-accounts-docker.png)
+</details>
+
+<details>
+<summary>Décision et notification après reprise Kafka en HTTPS local</summary>
+
+La même référence de démonstration figure dans les deux espaces. Le libellé Telegram correspond ici au scénario simulé par le client MCP.
+
+![Décision de Nora sous Docker](screenshots/docker-https-decision.png)
+![Notification privée de Salma après reprise du consommateur](screenshots/docker-https-notification.png)
+<img src="screenshots/docker-https-mobile.png" alt="Vérification sous Chrome au format mobile" width="320">
+</details>
+
+### Démarrer les huit applications conteneurisées
+
+Le profil `stack` de [Compose](compose.yaml) ajoute les sept services de [services.xml](services.xml) et Angular aux conteneurs Kafka et Keycloak du guide initial. `ebank-security` est une bibliothèque. Le projet Maven racine ne fournit pas de service réseau. Les images Java utilisent les JAR compilés avec Java 21 et tournent sans privilèges root. Le Dockerfile Angular compile l’application et sert les fichiers avec Nginx.
+
+Depuis la racine, avec Java 21+, Docker Compose v2 récent et OpenSSL, arrêter d’abord les éventuels processus locaux utilisant les mêmes ports. Pour une base isolée, définir un nom de projet distinct avant de démarrer.
+
+```bash
+export COMPOSE_PROJECT_NAME=ebank-demo
+test -f .env || ./scripts/init-env.sh
+./mvnw -B -ntp -f services.xml clean verify
+docker compose --profile stack config --quiet
+docker compose --profile stack up -d --build --wait --wait-timeout 480
+./scripts/wait-stack.sh
+docker compose --profile stack ps
+```
+
+Ouvrir [Angular](http://localhost:4200) avec `salma` ou `yassine` pour le parcours client, et `nora` pour le conseiller. Les mots de passe sont dans le fichier local protégé. Kafka annonce `kafka:29092` aux conteneurs et `localhost:9092` aux outils locaux. Le navigateur utilise l’émetteur Keycloak public, tandis que les serveurs récupèrent les clés et les jetons techniques sur le réseau interne.
+
+`docker compose --profile stack stop` conserve les volumes des quatre bases H2, de Kafka et de Keycloak. Les clients et comptes initiaux sont créés uniquement lorsque leur table est vide. Avec le complément `compose.cloud.yaml`, PostgreSQL conserve les données de Keycloak. Cette configuration de démonstration utilise une seule instance de chaque service. Sauvegarder les volumes et le fichier de configuration avant une migration.
+
+### Autorisations MCP
+
+Les règles suivantes mettent à jour les descriptions historiques de l’assistant. Le transport est HTTP Streamable sur `/mcp`. La vérification porte sur le JWT, son émetteur, l’audience `ebank-api`, le client OAuth et les rôles.
+
+| Identité | Customer-Service et EBank-Service | Credit-Service |
+|---|---|---|
+| Sans jeton valide | 401 | 401 |
+| `ebank-web` avec `CLIENT` | 403 | 403 |
+| `ebank-web` avec `CONSEILLER` | Lecture et création par client MCP direct | 403 |
+| `ebank-bot` avec `MCP_CREDIT` | 403 | Association, dépôt confirmé et suivi Telegram |
+| `ebank-service` | Lecture REST d’un client par Feign, aucun accès MCP | 403 |
+
+Le chatbot web ouvre des sessions MCP avec le JWT du conseiller pour la durée de la requête. Seuls `getAllCustomers`, `findCustomerById`, `getAllBankAccounts` et `getBankAccountById` sont présentés au modèle. Le client MCP direct peut aussi appeler `saveCustomer` et `save` avec le rôle conseiller. Les conversations générales des clients, de Telegram et de Discord ne reçoivent aucun de ces outils. Le canal privé de crédit reste séparé.
+
+**Royaume déjà importé.** Keycloak conserve un royaume existant au redémarrage. Pour préserver les utilisateurs, créer le rôle de royaume `MCP_CREDIT` et l’attribuer au compte de service du client `ebank-bot` dans *Clients → ebank-bot → Service account roles*. Renouveler ensuite son jeton. Sur une base neuve, [le fichier d’import](keycloak/ebank-realm.json) effectue cette attribution. Conserver les secrets correspondant au royaume existant.
+
+### Reproduire les essais
+
+Les scripts utilisent Chrome et Node 22.13+ et lisent `.env` ou le fichier désigné par `EBANK_ENV`. Ils récupèrent les jetons au cours de la connexion PKCE, en mémoire. Le mode `capture` remplace les captures de validation correspondantes. Le rapport HTML reste dans `.local`.
+
+```bash
+npm install --prefix .local --no-audit --no-fund playwright-core@1.66.1 newman@6.2.3 newman-reporter-htmlextra@1.23.1
+node scripts/check-api.cjs rest swagger mcp
+node scripts/check-api.cjs rest swagger capture
+```
+
+Pour les essais manuels, importer la collection v2.1 dans Postman et lancer le dossier REST dans l’ordre. Utiliser les variables locales `baseUrl`, `clientToken` et `advisorToken` avec les jetons d’accès sans préfixe. Dans [Swagger Customer](http://localhost:8056/swagger-ui/index.html) et [Swagger EBank](http://localhost:8057/swagger-ui/index.html), utiliser *Authorize* avec le jeton du conseiller, puis *Try it out* et *Execute*. Ne pas synchroniser les valeurs ni capturer le bloc curl authentifié.
+
+Le scénario suivant écrit dans une **base de démonstration initialement vide**. Terminer le parcours de crédit avant de tester les créations MCP, car le scénario vérifie les trois clients et les trois comptes initiaux. Le dossier de sortie distinct préserve la galerie existante.
+
+```bash
+export EBANK_CAPTURES=.local/recette
+node scripts/verify.cjs create
+docker compose --profile stack stop notification-service
+node scripts/verify.cjs decide
+docker compose --profile stack start notification-service
+node scripts/verify.cjs verify
+node scripts/verify.cjs unlink
+MCP_WRITE_TEST=true node scripts/check-api.cjs mcp
+```
+
+Pour vérifier le repli sur une installation de test, arrêter `customer-service`, exécuter `node scripts/check-api.cjs fallback`, redémarrer le service puis relancer `./scripts/wait-stack.sh` et `node scripts/check-api.cjs rest`. Le test Maven `CustomerCircuitBreakerTests` observe séparément les transitions internes du circuit avec des seuils propres au test.
+
+Les dossiers facultatifs de la collection permettent de distinguer les accès aux fournisseurs et la génération effective. Renseigner les variables locales décrites dans le guide initial, choisir un modèle disponible et activer `ai,discord` pour les deux canaux. Garder une seule instance de polling Telegram. Vérifier les quotas du projet avant tout appel facturable.
+
+```bash
+node scripts/check-api.cjs google discord
+docker compose --profile stack up -d --wait ebank-bot
+node scripts/check-api.cjs ai
+```
+
+Le contrôle Google lit [les métadonnées du modèle](https://ai.google.dev/api/models) et celui de Discord vérifie [l’identité du bot](https://docs.discord.com/developers/resources/user#get-current-user). Le dossier Gemini exige du texte sur les deux routes du chatbot. Pour valider les échanges réels, envoyer depuis un compte humain un message dans le salon Discord privé autorisé, puis effectuer le parcours Telegram privé du guide et comparer la référence avec Angular. Éviter toute donnée bancaire réelle.
+
+### Cible Compose avec Caddy
+
+Cette variante est prévue pour une **machine dédiée à la pile conteneurisée**. La piste [Oracle Cloud Always Free Ampere A1](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm) a été étudiée lors de la préparation du projet. L’instance publique présentée à l’enseignant utilise [Azure avec Nginx](#architecture-azure).
+
+> **Compatibilité des chemins.** Le [Caddyfile](deploy/Caddyfile) et [check-public.sh](scripts/check-public.sh) utilisent `/realms/ebank` à la racine. Le [client Angular actuel](angular-front/src/app/services/session.service.ts) et [Playwright](scripts/browser-login.cjs) attendent `/auth/realms/ebank` hors de `localhost:4200`. Avant toute nouvelle publication sur une cible Caddy, aligner le chemin Keycloak, l’émetteur JWT, les ressources du thème et les contrôles HTTPS. Les essais historiques sous Caddy ne couvrent pas cette nouvelle configuration Angular.
+
+<details>
+<summary>Procédure de référence pour une machine Compose distincte</summary>
+
+1. Préparer Java 21 pour la compilation manuelle, Docker Compose v2, Python 3, curl et un utilisateur autorisé à utiliser Docker. Configurer le DNS, ouvrir TCP 80 et 443 pour Caddy et limiter les accès SSH. Les autres ports publiés par Compose écoutent sur la boucle locale.
+2. Sur cet hôte, dans une copie neuve du projet, exécuter `./scripts/init-env.sh` une seule fois. Renseigner `DOMAIN` avec le nom DNS seul et vérifier `KC_DB_PASSWORD` ainsi que les variables des canaux utilisés. Conserver le fichier en mode 600 dans `~/ebank/.env`, hors des répertoires de livraison.
+3. Après vérification des chemins, compiler avec `./mvnw -B -ntp -f services.xml clean verify`. Le lancement manuel utilise `EBANK_ENV="$HOME/ebank/.env" ./scripts/deploy.sh`. Ce script combine [Compose](compose.yaml) et son [complément HTTPS](compose.cloud.yaml) avec le profil `stack`. Pour un royaume existant, vérifier aussi les URI de redirection et les origines autorisées de `ebank-web`.
+4. Pour automatiser cette variante, définir `DEPLOY_HOST`, `DEPLOY_USER` et `PUBLIC_ORIGIN` dans l’environnement GitHub protégé `compose-production`. Les secrets d’environnement `DEPLOY_SSH_KEY` et `DEPLOY_KNOWN_HOSTS` correspondent à la clé dédiée et à la clé hôte vérifiée indépendamment. Les identifiants applicatifs restent sur la machine cible. Les conditions de déclenchement sont décrites dans la [section CI/CD](#intégration-continue-et-déploiement).
+5. Le workflow transfère les JAR validés, les fichiers nécessaires à l’interface, le thème et la configuration dans `~/ebank/releases/<sha>`. Il lance les contrôles publics depuis la cible puis depuis le runner. Ces contrôles portent sur TLS, Angular, la découverte OpenID, les requêtes anonymes et le filtrage des routes internes.
+6. Sur cette cible distincte, après alignement des chemins, vérifier depuis une autre connexion avec `./scripts/check-public.sh "$PUBLIC_ORIGIN"`, puis `PUBLIC_ORIGIN="$PUBLIC_ORIGIN" node scripts/check-api.cjs rest` avec les comptes de démonstration. Le mode `ai` requiert le profil correspondant. Pour accéder aux ports privés des services de test, utiliser un tunnel SSH local vers les ports 8056, 8057, 8059 et 8080. Réserver les tests d’écriture et les simulations de panne à une base dédiée.
+
+</details>
+
+---
+
+## Page d’accueil publique et thème Keycloak E-Bank
+
+Deux évolutions d’interface ont été ajoutées sans modifier la logique métier, le flux OIDC/PKCE S256, les jetons JWT, les rôles `CLIENT`/`CONSEILLER`, MCP ni Kafka.
+
+### 1. Page d’accueil publique (`/`)
+
+- Accessible sans authentification sur `/` (desktop et mobile).
+- Présente **E-Bank**, la **gestion des crédits**, l’**assistant IA**, les **notifications Kafka** et le canal **Telegram** avec une charte vert pétrole cohérente avec l’existant.
+- Bouton **Se connecter** redirigeant vers Keycloak avec PKCE S256 et retour vers `/credits`.
+- Toutes les routes privées (`/credits`, `/clients`, `/accounts`, `/bot`) restent protégées par des gardes Angular ; les routes `/clients` et `/accounts` restent réservées au rôle `CONSEILLER`.
+- La déconnexion ramène sur la page d’accueil publique (`/`).
+- Compatibilité conservée : en local (`http://localhost:4200`), API sur `http://localhost:9999` et Keycloak sur `http://localhost:8080` ; en environnement déployé (Azure), API sur `/backend` et Keycloak sur `/auth`.
+
+| Page d’accueil desktop | Version mobile (390 px) |
+|---|---|
+| [![Page d’accueil publique E-Bank](screenshots/accueil-public.png)](screenshots/accueil-public.png) | [<img src="screenshots/accueil-public-mobile.png" alt="Page d’accueil publique E-Bank sur mobile" width="200">](screenshots/accueil-public-mobile.png) |
+
+### 2. Thème Keycloak 26.8.1 personnalisé (`ebank`)
+
+- Le thème [`ebank`](keycloak/themes/ebank/login/) hérite de [`keycloak.v2`](keycloak/themes/ebank/login/theme.properties). [Compose](compose.yaml) le monte en lecture seule. Les vues et mécanismes d’authentification natifs restent fournis par Keycloak.
+- Reprend le logo E-Bank, la palette claire vert pétrole (`#076b60`, `#152e40`, `#f4f7f9`) et la typographie de l’application Angular en remplacement du thème sombre générique.
+- Libellés et messages natifs conservés en français (`messages_fr.properties`), y compris les messages d’erreur d’authentification.
+- Configuré dans [`keycloak/ebank-realm.json`](keycloak/ebank-realm.json) (`loginTheme: "ebank"`, `defaultLocale: "fr"`). Pour un royaume déjà importé, vérifier que le thème est monté, sélectionner `ebank` dans **Realm settings → Themes → Login theme** et choisir le français dans **Localization**. Cette opération conserve les utilisateurs et les données sans réimport du royaume.
+
+| Connexion E-Bank desktop | Message d’erreur natif en français | Version mobile (390 px) |
+|---|---|---|
+| [![Connexion Keycloak thème E-Bank](screenshots/keycloak-ebank-connexion.png)](screenshots/keycloak-ebank-connexion.png) | [![Erreur native Keycloak en français](screenshots/keycloak-ebank-erreur.png)](screenshots/keycloak-ebank-erreur.png) | [<img src="screenshots/keycloak-ebank-mobile.png" alt="Connexion Keycloak E-Bank sur mobile" width="180">](screenshots/keycloak-ebank-mobile.png) |
+
+### Validation locale de l’interface
+
+- Compilation Angular de production (`npm run build`) et **10/10 tests unitaires Angular** réussis sous ChromeHeadless (`npm test -- --watch=false --browsers=ChromeHeadless`).
+- Vérification navigateur réelle (Playwright + Keycloak 26.8.1) : accès public à `/`, redirection PKCE S256 sur `/credits`, `/clients`, `/accounts` et `/bot`, affichage du thème français et du message d’erreur natif, connexions `CLIENT` (`salma`) et `CONSEILLER` (`nora`), blocage des routes conseiller pour un client et déconnexion vers `/`.
+
+---
+
+## Intégration continue et déploiement
+
+Le [workflow E-Bank](.github/workflows/ebank.yml) s’exécute sur les événements `push`, `pull_request` et `workflow_dispatch`. Pour le [commit `d50a8cc`](https://github.com/ImaneMekkaoui1/ms-agent-ia/commit/d50a8cc14f4d04da4003dc2cdfeaecc07d78655a) de la [PR nº 2](https://github.com/ImaneMekkaoui1/ms-agent-ia/pull/2), les deux vérifications du 26 décembre 2026 ont réussi.
+
+| Exécution GitHub Actions | Job `verify` | Angular sous ChromeHeadless | Postman avec Newman | Job `deploy` |
+|---|---|---|---|---|
+| [Pull Request nº 51980451507](https://github.com/ImaneMekkaoui1/ms-agent-ia/actions/runs/51980451507) | Réussi | **10/10** | 17/17 assertions REST | Ignoré |
+| [Push nº 51980446817](https://github.com/ImaneMekkaoui1/ms-agent-ia/actions/runs/51980446817) | Réussi | **10/10** | 17/17 assertions REST | Ignoré |
+
+Le job `verify` exécute les **13 tests Maven** de [services.xml](services.xml), dont Kafka et Resilience4J, puis les tests Angular. Sur une pile Docker éphémère, il vérifie ensuite Keycloak, Swagger UI, les API REST, les deux rôles, la décision de crédit, la notification et les outils MCP en lecture et en écriture. Le parcours Telegram utilise des messages simulés. La CI n’envoie aucun message réel à Telegram ou Discord et ne teste pas la génération Gemini.
+
+### Correction du parcours Playwright
+
+L’ancienne fonction `login()` attendait le champ `#username` dès l’ouverture de `/`. Depuis l’ajout de l’accueil public, ce champ n’apparaît qu’après un clic sur **Se connecter**. Cette attente provoquait un `TimeoutError` dans `scripts/check-api.cjs:20`.
+
+Le [module de connexion partagé](scripts/browser-login.cjs), utilisé par [check-api.cjs](scripts/check-api.cjs) et [verify.cjs](scripts/verify.cjs), sélectionne le bouton de l’en-tête puis vérifie le formulaire français, le client `ebank-web`, la redirection et PKCE S256. Après authentification, il vérifie le retour sur `/credits` et la réponse HTTP 200 de l’API correspondant au rôle avec un jeton Bearer. Le contrôle de déconnexion vérifie le retour à l’accueil public.
+
+### Périmètre du déploiement automatique
+
+**La CI est validée. Le déploiement automatique vers la VM Azure actuelle est désactivé.** Les deux exécutions ont testé le code sur les runners GitHub. Elles n’ont installé aucun JAR sur Azure.
+
+Le job `deploy` est réservé à une [cible Compose dédiée](#cible-compose-avec-caddy) dans l’environnement `compose-production`. Il requiert le succès de `verify`, la branche `main`, un événement autre qu’une pull request et les deux variables de dépôt `DEPLOY_ENABLED=true` et `DEPLOY_TARGET=dedicated-compose`. La VM Azure qui héberge Nginx et les services Java natifs reste en dehors de cette cible.
 
 ---
 
 <div align="center">
 
-**Projet realise par Imane Mekkaoui**  
-Master Systemes Distribues & Intelligence Artificielle — Session 2026
+**Projet réalisé par Imane Mekkaoui**<br/>
+Master Systèmes distribués et intelligence artificielle — Session 2026
 
 </div>

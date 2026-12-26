@@ -1,6 +1,14 @@
 {
   "realm": "ebank",
+  "displayName": "E-Bank",
+  "displayNameHtml": "E-Bank",
   "enabled": true,
+  "loginTheme": "ebank",
+  "internationalizationEnabled": true,
+  "supportedLocales": [
+    "fr"
+  ],
+  "defaultLocale": "fr",
   "registrationAllowed": false,
   "bruteForceProtected": true,
   "roles": {
@@ -10,6 +18,9 @@
       },
       {
         "name": "CONSEILLER"
+      },
+      {
+        "name": "MCP_CREDIT"
       }
     ]
   },
@@ -20,11 +31,12 @@
       "publicClient": true,
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": false,
+      "baseUrl": "${WEB_ORIGIN}/",
       "redirectUris": [
-        "http://localhost:4200/*"
+        "${WEB_ORIGIN}/*"
       ],
       "webOrigins": [
-        "http://localhost:4200"
+        "${WEB_ORIGIN}"
       ],
       "attributes": {
         "pkce.code.challenge.method": "S256",
@@ -139,6 +151,14 @@
           "temporary": false,
           "value": "${NORA_PASSWORD}"
         }
+      ]
+    },
+    {
+      "username": "service-account-ebank-bot",
+      "enabled": true,
+      "serviceAccountClientId": "ebank-bot",
+      "realmRoles": [
+        "MCP_CREDIT"
       ]
     }
   ]

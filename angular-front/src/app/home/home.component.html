@@ -1,0 +1,167 @@
+<section class="hero">
+  <div class="shell hero-grid">
+    <div class="hero-copy">
+      <div class="eyebrow"><span class="dot"></span> Banque digitale · Plateforme E-Bank</div>
+      <h1>Vos crédits, votre assistant IA et vos notifications en un seul espace</h1>
+      <p class="lead">
+        E-Bank réunit la gestion complète des demandes de crédit, un assistant conversationnel intelligent,
+        des notifications Kafka fiables et le suivi mobile via Telegram — protégés par Keycloak.
+      </p>
+      <div class="actions">
+        @if (session.authenticated) {
+          <a class="btn btn-primary btn-lg" routerLink="/credits">
+            Accéder à mon espace <i class="bi bi-arrow-right"></i>
+          </a>
+        } @else {
+          <button class="btn btn-primary btn-lg" type="button" (click)="session.login()">
+            <i class="bi bi-box-arrow-in-right"></i> Se connecter
+          </button>
+        }
+        <a class="btn btn-light btn-lg" href="#services">Découvrir les services</a>
+      </div>
+      <div class="trust">
+        <span><i class="bi bi-shield-check"></i> OIDC &amp; PKCE S256</span>
+        <span><i class="bi bi-broadcast"></i> Notifications Kafka</span>
+        <span><i class="bi bi-person-badge"></i> Rôles Client &amp; Conseiller</span>
+      </div>
+    </div>
+
+    <div class="hero-visual" aria-hidden="true">
+      <div class="preview-card">
+        <div class="preview-top">
+          <div class="preview-brand"><i class="bi bi-bank2"></i> Espace crédit</div>
+          <span class="pill accepted">Acceptée</span>
+        </div>
+        <div class="preview-amount">25 000,00 <span>MAD</span></div>
+        <div class="preview-meta">Durée : 24 mois · Référence unique suivie sur Angular et Telegram</div>
+        <div class="preview-list">
+          <div class="preview-item">
+            <span class="icon-badge"><i class="bi bi-bell"></i></span>
+            <div>
+              <strong>Notification reçue</strong>
+              <small>Décision enregistrée et livrée via Kafka</small>
+            </div>
+          </div>
+          <div class="preview-item">
+            <span class="icon-badge"><i class="bi bi-telegram"></i></span>
+            <div>
+              <strong>Bot Telegram associé</strong>
+              <small>Suivi instantané avec la commande /demandes</small>
+            </div>
+          </div>
+          <div class="preview-item">
+            <span class="icon-badge"><i class="bi bi-stars"></i></span>
+            <div>
+              <strong>Assistant IA · MCP</strong>
+              <small>Réponses bancaires connectées en temps réel</small>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="services" class="section">
+  <div class="shell">
+    <div class="section-head">
+      <div class="eyebrow">Services</div>
+      <h2>Une expérience bancaire fluide et connectée</h2>
+      <p>Toutes les fonctionnalités essentielles pour les clients et les conseillers E-Bank.</p>
+    </div>
+
+    <div class="cards-grid">
+      <article class="feature-card">
+        <span class="feature-icon"><i class="bi bi-cash-stack"></i></span>
+        <h3>Gestion des crédits</h3>
+        <p>
+          Déposez une demande avec montant en MAD, durée et confirmation explicite. Les conseillers traitent les
+          dossiers avec filtre par date, motif obligatoire et indicateurs en temps réel.
+        </p>
+      </article>
+
+      <article class="feature-card">
+        <span class="feature-icon"><i class="bi bi-stars"></i></span>
+        <h3>Assistant IA</h3>
+        <p>
+          Interrogez vos données bancaires en langage naturel grâce à Spring AI, Google Gemini et au protocole MCP,
+          dans une interface conversationnelle claire et réactive.
+        </p>
+      </article>
+
+      <article class="feature-card">
+        <span class="feature-icon"><i class="bi bi-bell"></i></span>
+        <h3>Notifications fiables</h3>
+        <p>
+          Chaque décision de crédit est diffusée via Apache Kafka avec mécanisme outbox et idempotence, afin de
+          garantir une notification privée unique même après reprise.
+        </p>
+      </article>
+
+      <article class="feature-card">
+        <span class="feature-icon"><i class="bi bi-telegram"></i></span>
+        <h3>Canal Telegram</h3>
+        <p>
+          Associez votre compte par code temporaire à usage unique, initiez un crédit guidé avec confirmation
+          (<code>/credit</code>) et consultez l’avancement de vos dossiers (<code>/demandes</code>).
+        </p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section id="parcours" class="section section-alt">
+  <div class="shell">
+    <div class="section-head">
+      <div class="eyebrow">Parcours</div>
+      <h2>Simple, transparent et tracé de bout en bout</h2>
+    </div>
+    <div class="steps-grid">
+      <div class="step">
+        <span class="step-num">01</span>
+        <h3>Authentification sécurisée</h3>
+        <p>Connectez-vous via Keycloak avec jetons JWT et flux Authorization Code + PKCE S256.</p>
+      </div>
+      <div class="step">
+        <span class="step-num">02</span>
+        <h3>Dépôt multicanal</h3>
+        <p>Enregistrez votre demande sur Angular ou Telegram avec la même référence unique.</p>
+      </div>
+      <div class="step">
+        <span class="step-num">03</span>
+        <h3>Décision et suivi</h3>
+        <p>Votre conseiller statue sur le dossier et vous recevez la décision dans vos notifications.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="securite" class="section">
+  <div class="shell">
+    <div class="cta-banner">
+      <div>
+        <div class="eyebrow light">Accès protégé</div>
+        <h2>Prêt à accéder à votre espace E-Bank ?</h2>
+        <p>
+          Les routes privées, API et outils MCP sont sécurisés par Keycloak avec contrôle strict des rôles
+          <strong>CLIENT</strong> et <strong>CONSEILLER</strong>.
+        </p>
+      </div>
+      @if (session.authenticated) {
+        <a class="btn cta-btn" routerLink="/credits">Ouvrir mon espace</a>
+      } @else {
+        <button class="btn cta-btn" type="button" (click)="session.login()">
+          <i class="bi bi-box-arrow-in-right"></i> Se connecter
+        </button>
+      }
+    </div>
+  </div>
+</section>
+
+<footer class="site-footer">
+  <div class="shell footer-inner">
+    <div class="footer-brand"><i class="bi bi-bank2"></i> E-Bank</div>
+    <p>Angular 19 · Spring Cloud · Keycloak 26 · Apache Kafka · MCP</p>
+    <span>© 2026 E-Bank</span>
+  </div>
+</footer>

@@ -39,3 +39,11 @@ build/
 .local/
 *.mv.db
 *.trace.db
+
+# Identités et résultats locaux
+*.pem
+*.key
+*.p12
+*.jks
+*.postman_environment.json
+newman/

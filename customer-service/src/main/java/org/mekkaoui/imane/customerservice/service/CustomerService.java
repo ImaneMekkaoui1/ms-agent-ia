@@ -24,8 +24,15 @@ public class CustomerService {
         return customerRepository.findById(id)
                 .orElseThrow(()->new RuntimeException("customer not found"));
     }
-    @McpTool(description="save a new customer")
-    public Customer saveCustomer(@McpToolParam(description = "the customer to save (name,email)") Customer customer){
+
+    public record NewCustomer(String name, String email) {}
+
+    @McpTool(name = "saveCustomer", description = "Create a customer with a generated ID")
+    public Customer createCustomer(@McpToolParam(description = "name and email") NewCustomer customer) {
+        return saveCustomer(Customer.builder().name(customer.name()).email(customer.email()).build());
+    }
+
+    public Customer saveCustomer(Customer customer){
         return customerRepository.save(customer);
     }
 }

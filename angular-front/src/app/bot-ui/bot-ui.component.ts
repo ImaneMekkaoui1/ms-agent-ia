@@ -1,3 +1,4 @@
+import { gateway } from '../services/session.service';
 import {Component, inject} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {HttpClient, HttpDownloadProgressEvent, HttpEventType} from '@angular/common/http';
@@ -24,13 +25,13 @@ export class BotUiComponent {
   public loadingService= inject(LoadingService);
   askAgent() {
     this.response$=this.http
-      .get("http://localhost:9999/EBANK-BOT/chat?query="+this.query,{responseType:'text'})
+      .get(gateway + "/EBANK-BOT/chat?query=" + encodeURIComponent(this.query),{responseType:'text'})
   }
 
   askAgentStream() {
     this.response$ = this.http
       .get(
-        'http://localhost:9999/EBANK-BOT/chatStream?query='
+        gateway + '/EBANK-BOT/chatStream?query='
         + encodeURIComponent(this.query),
         {
           responseType: 'text',

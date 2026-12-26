@@ -4,7 +4,7 @@ import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.MessageChatMemoryAdvisor;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.prompt.Prompt;
-import org.springframework.ai.tool.ToolCallbackProvider;
+import org.springframework.ai.tool.ToolCallback;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 
@@ -16,8 +16,7 @@ public class EbankAIAgent {
 
     public EbankAIAgent(
             ChatClient.Builder chatClientBuilder,
-            ChatMemory chatMemory,
-            ToolCallbackProvider tools) {
+            ChatMemory chatMemory) {
 
         this.chatClient = chatClientBuilder
                 .defaultSystem("""
@@ -28,14 +27,14 @@ public class EbankAIAgent {
                 .defaultAdvisors(
                         MessageChatMemoryAdvisor.builder(chatMemory).build()
                 )
-                .defaultToolCallbacks(tools)
                 .build();
     }
 
-    public String chat(Prompt prompt, String conversationId) {
+    public String chat(Prompt prompt, String conversationId, ToolCallback... tools) {
 
         return chatClient
                 .prompt(prompt)
+                .tools((Object[]) tools)
                 .advisors(advisor -> advisor.param(
                         ChatMemory.CONVERSATION_ID,
                         conversationId
@@ -43,10 +42,11 @@ public class EbankAIAgent {
                 .call()
                 .content();
     }
-    public Flux<String> chatStream(Prompt prompt, String conversationId) {
+    public Flux<String> chatStream(Prompt prompt, String conversationId, ToolCallback... tools) {
 
         return chatClient
                 .prompt(prompt)
+                .tools((Object[]) tools)
                 .advisors(advisor -> advisor.param(
                         ChatMemory.CONVERSATION_ID,
                         conversationId
